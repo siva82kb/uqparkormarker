@@ -25,7 +25,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from parkour import config, loader, slides, video_report
+from parkour import config, loader, recording_store, slides, video_report
+from parkour import cycle_paths as paths
 
 FOLDER = config.ROOT / "presentation"
 SOURCE = "data-problems.qmd"
@@ -52,8 +53,17 @@ def main() -> int:
         return 1
 
     rows = video_report.build(recording.videos, study)
+    # The example of a gap and catch-up is looked for in every participant the
+    # current cycle's check has read (saved on this computer; nothing is read
+    # from the study folder here), as well as in this one.
+    sessions = {subject: recording.videos}
+    readings = paths.readings(study)
+    for folder in sorted(readings.iterdir()) if readings.is_dir() else []:
+        read = recording_store.load(Path(local["source_dir"]) / folder.name, readings)
+        if read is not None and folder.name != subject:
+            sessions[folder.name] = read.videos
     values = slides.write(FOLDER, subject, rows, recording.videos, study,
-                          datetime.now().strftime("%d %B %Y").lstrip("0"))
+                          datetime.now().strftime("%d %B %Y").lstrip("0"), sessions)
     print(f"Numbers and figures for {subject} written to {FOLDER} ({len(values)} numbers).")
     if args.no_render:
         return 0

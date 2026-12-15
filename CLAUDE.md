@@ -262,10 +262,24 @@ the sync to the sensors remain to be done.
   `static/slides/data-problems.html`, linked from the Docs page. The
   `.qmd` holds wording only. Never type a number or a participant into it:
   add the number to `parkour/slides.py` and write `{{< var name >}}`
-  (`tests/test_slides.py` checks both). The slides show findings and point
+  (`tests/test_slides.py` checks both). Three slides are one lean picture
+  each of one problem (`parkour/slide_figures.py`): a gap and catch-up, a
+  surplus at the start, missing frames. All three plot the same thing,
+  how far the clock has run ahead of the frame count, so their shapes can
+  be compared. The upright axis is labelled with the formula itself,
+  `(t_i - t_0) - (i - i_0) / rate`, and the symbols are defined under the
+  picture; do not replace it with a phrase (the user's choice,
+  2026-12-15). The gap example is the clearest one among all participants
+  the cycle's check has read, so it may be another participant's; its
+  name reaches the slide through a variable. The slides show findings and point
   to the docs pages; they do not explain the method again. They use the
-  website's fonts and colours (`presentation/slides.scss` follows
-  `static/style.css`; the fonts are put inside the page from `static/fonts`).
+  website's colours and its heading font (`presentation/slides.scss`
+  follows `static/style.css`), but their text is in Nunito, not the
+  website's Roboto (the user's choice, 2026-12-15). The fonts are put
+  inside the page from `static/fonts`. The pictures use Nunito too: a picture shown as an image cannot use the page's fonts, so `slides.in_slide_font` puts the font inside each one.
+  The missing-frames picture has a second panel under it: the frame rate by
+  the timestamps over a window of one second's frames
+  (`slide_figures.running_rate`).
   Whether the
   generated files, which hold one participant's numbers, may be committed
   is not decided: ask before committing them.

@@ -1,7 +1,8 @@
 /*-- scss:defaults --*/
-// The same colours and fonts as the website (static/style.css). Keep the two
-// in step: Montserrat for headings and figures, Roboto for text. The fonts
-// themselves come from _fonts.html, which slides.py writes.
+// The same colours as the website (static/style.css), and its heading font,
+// Montserrat. The text of the slides is in Nunito, which the website does not
+// use (asked for on 2026-12-15). The fonts themselves come from _fonts.html,
+// which slides.py writes from static/fonts.
 $purple: #51247a;
 $purple-dark: #3b1a59;
 $ink: #19151c;
@@ -14,7 +15,7 @@ $body-color: $ink;
 $link-color: $purple;
 $presentation-heading-color: $purple;
 $heading: "Montserrat", "Segoe UI", system-ui, sans-serif;
-$font-family-sans-serif: "Roboto", "Segoe UI", system-ui, sans-serif;
+$font-family-sans-serif: "Nunito", "Segoe UI", system-ui, sans-serif;
 $presentation-heading-font: $heading;
 $presentation-font-size-root: 24px;      // text size; smaller, so each slide fits one screen
 $presentation-h1-font-size: 2.2em;
@@ -75,7 +76,7 @@ $presentation-heading-font-weight: 600;
 
 // ---- Columns and figures ----
 .reveal .columns .column + .column { padding-left: 36px; box-sizing: border-box; }
-.reveal img { max-height: 500px; }
+.reveal img { max-height: 500px; display: block; margin-left: auto; margin-right: auto; }   // centred when the height limit makes it narrower than the slide
 
 // ---- The frame of the deck ----
 .reveal .slide-number { color: $soft; background: transparent; font-size: 14px; right: 22px; bottom: 14px; }

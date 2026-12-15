@@ -7,28 +7,37 @@ file made here, so that a new report gives new slides with nothing retyped.
 
     presentation/_variables.yml     the numbers, by name
     presentation/_stamps.md         the first timestamps of one video, as a table
-    presentation/figures/*.svg      the plots
+    presentation/figures/*.svg      the plots (three of them from slide_figures.py:
+                                    a gap and catch-up, a surplus at the start, missing frames)
     presentation/_fonts.html        the website's two fonts, held inside the page
 """
 
 import base64
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
-from . import config, video_report_page
+from . import config, slide_figures, video_report_page
 from .dataset import Video
 from .video_report import START_FRAMES, Row
 
 STAMPS_SHOWN = 8            # frames in the table of timestamps
 SURPLUS_MS = video_report_page.SURPLUS_MS
-# The website's fonts (static/style.css): family name and file in static/fonts.
-FONTS = {"Montserrat": "montserrat-latin.woff2", "Roboto": "roboto-latin.woff2"}
+# The fonts the slides use: family name and file in static/fonts. Montserrat
+# (headings) is the website's; the text of the slides is in Nunito, which the
+# website does not use. Roboto is kept for anything that still asks for it.
+FONTS = {"Montserrat": "montserrat-latin.woff2", "Nunito": "nunito-latin.woff2",
+         "Roboto": "roboto-latin.woff2"}
+PICTURE_FONT = "Nunito"                 # the words in the pictures: the slides' text font
 
 
-def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str) -> dict[str, str]:
+def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str,
+              late: slide_figures.Stretch | None = None) -> dict[str, str]:
     """Every number the slides show, as text, by name. `first` is the video
-    with the largest surplus at its start; `others` are all the rest."""
+    with the largest surplus at its start; `others` are all the rest. `late`
+    is the late stretch drawn as an example, which may be another
+    participant's; without one, its numbers are left empty."""
     usable = [r for r in rows if r.start_surplus_ms is not None and r.frame_rate]
     first = max(usable, key=lambda r: r.start_surplus_ms)
     others = [r for r in usable if r is not first]
@@ -80,6 +89,14 @@ def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str) -> d
         "missing_ms": whole(missing.rest_missing_ms or 0),
         "missing_frames": whole((missing.rest_missing_ms or 0) / 1000 * missing.frame_rate),
         "missing_rate": f"{missing.rate_rest:.1f}" if missing.rate_rest else "",
+
+        "missing_total_ms": "", "missing_total_frames": "",     # filled in by `write`, which has the timestamps
+
+        "late_subject": late.subject if late else "",
+        "late_order": str(late.order) if late else "",
+        "late_gap_ms": whole(late.gap_ms) if late else "",
+        "late_frames": str(late.catch_up_frames) if late else "",
+        "late_repeats": str(late.catch_up_repeats) if late else "",
     }
 
 
@@ -97,33 +114,66 @@ def stamps_table(video: Video, utc_offset_hours: float) -> str:
 
 
 def write(folder: Path, subject: str, rows: list[Row], videos: list[Video],
-          study: dict, made_at: str) -> dict[str, str]:
-    """Write the numbers, the table and the figures into `folder`."""
+          study: dict, made_at: str, sessions: dict[str, list[Video]] | None = None) -> dict[str, str]:
+    """Write the numbers, the table and the figures into `folder`. `sessions`
+    are the videos of every participant whose timestamps have been read, by
+    name: the example of a late stretch is looked for in all of them. Without
+    it, only this subject's videos are looked at."""
     limit_ms = study["timing"]["max_step_seconds"] * 1000
-    values = variables(subject, rows, limit_ms, made_at)
+    late = slide_figures.late_stretch(sessions or {subject: videos})
+    values = variables(subject, rows, limit_ms, made_at, late)
     first = rows[int(values["first_order"]) - 1]
+    missing = rows[int(values["missing_order"]) - 1]
     usable = [r for r in rows if r.moving]
 
     (folder / "figures").mkdir(parents=True, exist_ok=True)
+    (folder / "_stamps.md").write_text(
+        stamps_table(videos[first.order - 1], study["source"]["utc_offset_hours"]), encoding="utf-8")
+    fonts = config.ROOT / "static" / "fonts"
+    # Three lean pictures, each of one problem, from real timestamps.
+    start = int(values["first_start_frames"])
+    pictures = {
+        "rate_start.svg": video_report_page.close_up(first),
+        "wait_surplus.svg": video_report_page.scatter(usable),
+        "late_stretch.svg": slide_figures.late_picture(late) if late else "",
+        "surplus_start.svg": slide_figures.surplus_picture(
+            slide_figures.start_of(subject, first.order, videos[first.order - 1], 150), start, first.start_surplus_ms, first.wait_ms),
+        "missing_frames.svg": slide_figures.missing_picture(
+            slide_figures.whole(subject, missing.order, videos[missing.order - 1]),
+            missing.rest_missing_ms or 0, missing.rate_rest),
+    }
+    for name, picture in pictures.items():
+        if picture:
+            (folder / "figures" / name).write_text(in_slide_font(picture, fonts), encoding="utf-8")
+    # The slide on missing frames quotes the whole video, as its picture shows it.
+    behind = slide_figures.whole(subject, missing.order, videos[missing.order - 1]).ahead_ms()[-1]
+    values["missing_total_ms"] = f"{behind:,.0f}"
+    values["missing_total_frames"] = f"{behind / 1000 * missing.frame_rate:,.0f}"
     (folder / "_variables.yml").write_text(
         "# Written by slides.py from the report. Do not edit: run slides.py again.\n"
         + "".join(f'{name}: "{value}"\n' for name, value in values.items()), encoding="utf-8")
-    (folder / "_stamps.md").write_text(
-        stamps_table(videos[first.order - 1], study["source"]["utc_offset_hours"]), encoding="utf-8")
-    (folder / "figures" / "rate_start.svg").write_text(video_report_page.close_up(first), encoding="utf-8")
-    (folder / "figures" / "wait_surplus.svg").write_text(video_report_page.scatter(usable), encoding="utf-8")
-    (folder / "_fonts.html").write_text(fonts_style(config.ROOT / "static" / "fonts"), encoding="utf-8")
+    (folder / "_fonts.html").write_text(fonts_style(fonts), encoding="utf-8")
     return values
+
+
+def in_slide_font(picture: str, fonts: Path) -> str:
+    """The picture with its words in the slides' text font. A picture shown
+    as an image cannot use the page's fonts, so the font is put inside it."""
+    head, rest = picture.split(">", 1)                      # the opening <svg ...> tag
+    head = re.sub(r'font-family="[^"]*"', "", head) + f' font-family="{PICTURE_FONT}, \'Segoe UI\', sans-serif"'
+    return f"{head}><style>{_face(PICTURE_FONT, fonts)}</style>{rest}"
+
+
+def _face(family: str, fonts: Path) -> str:
+    data = base64.b64encode((fonts / FONTS[family]).read_bytes()).decode("ascii")
+    return (f'@font-face {{ font-family: "{family}"; font-weight: 100 900; font-display: swap; '
+            f'src: url("data:font/woff2;base64,{data}") format("woff2"); }}')
 
 
 def fonts_style(fonts: Path) -> str:
     """A <style> block that holds the website's fonts inside the page itself,
     so the slides look the same when the one HTML file is opened anywhere."""
-    faces = []
-    for family, file in FONTS.items():
-        data = base64.b64encode((fonts / file).read_bytes()).decode("ascii")
-        faces.append(f'@font-face {{ font-family: "{family}"; font-weight: 100 900; font-display: swap; '
-                     f'src: url("data:font/woff2;base64,{data}") format("woff2"); }}')
+    faces = [_face(family, fonts) for family in FONTS]
     return "<style>\n" + "\n".join(faces) + "\n</style>\n"
 
 def _listed(items: list[str]) -> str:

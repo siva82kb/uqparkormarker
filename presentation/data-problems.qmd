@@ -59,60 +59,53 @@ Four observations in the recorded data that break this synchronization:
 :::
 
 ::: {.dim .small}
-Checked at the start of video {{< var first_order >}}: the frames with a repeated timestamp are different pictures, not copies. So frames were waiting.
-:::
-
-::: {.dim .small}
-Seen in the cleanest participant. The other five looked at so far have more of 1 and 2; 3 and 4 have not been measured in them.
+Checked at the start of video {{< var first_order >}}: the frames with a repeated timestamp are different and not copies $implies$ frames were waiting.
 :::
 
 
+## A gap, then a catch-up
 
-## What a timestamp file looks like
-
-The first {{< var first_start_frames >}} frames of video {{< var first_order >}} take 3 seconds. These are its first few:
-
-{{< include _stamps.md >}}
-
-A normal step is 33 ms: the camera films 30 frames a second.
-
-::: {.open}
-A step of 0 means two frames in a row carry **exactly the same time**. That should not happen.
-:::
-
-## Two signs that something is wrong
-
-In all {{< var frames >}} frames of participant {{< var subject >}}:
-
-::: {.columns}
-::: {.column width="48%"}
-[{{< var repeats >}}]{.big}
-
-**repeated timestamps**
-
-A frame with exactly the same time as the frame before it.
-:::
-::: {.column width="48%"}
-[{{< var gaps >}}]{.big}
-
-**gaps over {{< var limit_ms >}} ms**
-
-A step much longer than 33 ms. The longest is {{< var longest_step_ms >}} ms.
-:::
-:::
-
-::: {.dim}
-This is the cleanest of the six participants looked at so far.
-:::
-
-## The start of the session: the frame rate
-
-Frames a second, worked out from the timestamps alone. Video {{< var first_order >}}, first 150 frames.
-
-![](figures/rate_start.svg){width=100%}
+Difference between **actual** $t_i$ and **expected timestamp** $i / 30$ from frame number
 
 ::: {.small}
-Purple: over the last 15 frames. Grey: from frame 0 up to each frame. Orange marks: repeated timestamps. Dashed: 30 frames a second.
+**Source:** Participant {{< var late_subject >}}, video {{< var late_order >}}.
+:::
+
+![](figures/late_stretch.svg){.nostretch width=65%}
+
+::: {.small}
+Nothing is saved for {{< var late_gap_ms >}} ms. Then {{< var late_frames >}} frames are saved in a rush, {{< var late_repeats >}} of them with exactly the same timestamp as the frame before.
+
+The line returns to zero $\implies$ No frame is missing: only the times are late.
+:::
+
+## A surplus of frames when recording begins
+
+Difference between **actual** $t_i$ and **expected timestamp** $i / 30$ from frame number
+
+::: {.small}
+**Source:** Participant {{< var subject >}}, video {{< var first_order >}}. 
+:::
+
+![](figures/surplus_start.svg){.nostretch width=65%}
+
+::: {.small}
+The first {{< var first_start_frames >}} frames in {{< var first_span_s >}} s, while we need{{< var first_filming_s >}} s to film them $\implies$ Some of them were the waiting frames.
+
+The wait ({{< var first_wait_ms >}} ms) and the surplus ({{< var first_surplus_ms >}} ms) agree to within one frame $\implies$ After catch-up, the timestamps are back in step.
+:::
+
+
+## Missing frames
+
+::: {.small}
+**Source:** Participant {{< var subject >}}, video {{< var missing_order >}}.
+:::
+
+![](figures/missing_frames.svg){.nostretch width=55%}
+
+::: {.small}
+ The clock runs {{< var missing_total_ms >}} ms ahead after about 250 frames $\implies$ About {{< var missing_total_frames >}} frames are missing. 
 :::
 
 ## The start of the session: the numbers

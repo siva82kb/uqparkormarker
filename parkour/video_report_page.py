@@ -13,6 +13,9 @@ CLOSE_UP = 150          # frames in the plot of the start of a video
 BANDS = 230             # columns in the plot of a whole video
 PURPLE, GREY, LATE, RULE, GRID = "#51247a", "#9a948f", "#c0480a", "#6a6561", "#e6e2de"
 SURPLUS_MS = 100        # a start surplus above this is marked
+# Written into every page. A page without it was made by an earlier version
+# and is made again when it is next asked for (check_job.details).
+MARK = "<!-- summary page 3: the row under the pointer is shaded -->"
 
 STYLE = """
 .belongs { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid #51247a; background: #f5f1f8; }
@@ -29,7 +32,16 @@ th { font-weight: 600; vertical-align: bottom; }
 th:nth-child(-n+3), td:nth-child(-n+3) { text-align: left; }
 .videos { font-size: 0.8rem; }
 .videos td:nth-child(3) { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
-tr.marked td { background: #fdf1e9; }
+/* The row under the pointer is shaded, to follow a video across the columns.
+   Cells that carry a colour of their own keep it. */
+table.videos tbody tr:hover td { background: #f0eeec; }
+table.videos tbody tr:hover td.surplus { background: #fbe3d0; }
+table.videos tbody tr:hover td.step { background: #e6daf2; }
+/* Two problems, two colours, each on the cell that shows it. */
+td.surplus, .swatch.surplus { background: #fbe3d0; }
+td.step, .swatch.step { background: #e6daf2; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+.colours { margin: 0 0 8px; } .colours span + span { margin-left: 22px; }
 .facts td, .facts th { border: 0; text-align: left; padding-right: 18px; }
 .facts th { font-weight: 500; color: #6a6561; }
 .sum { margin: 2px 0 10px; font-size: 0.95rem; }
@@ -57,6 +69,7 @@ def render(subject: str, rows: list[Row], made_at: str, limit_ms: float, belongs
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{escape(subject)} video report</title>
 <style>{STYLE}</style></head><body>
+{MARK}
 <h1>{escape(subject)}: timestamps of every video</h1>
 <p class="belongs"><strong>{escape(belongs_to or "Not part of any check.")}</strong></p>
 <p class="dim">Made {escape(made_at)} from the timestamp files. Everything here is measured. Nothing is corrected.</p>
@@ -95,7 +108,11 @@ the sum done on two videos so that the numbers can be checked against the table.
 
 <h2>Every video</h2>
 <p class="dim">Times in ms unless marked. The full set of values is in videos.csv beside this page.</p>
-{_table(rows)}
+<p class="colours">
+<span><i class="swatch surplus"></i>Surplus at start over {SURPLUS_MS} ms: {len(marked)} videos</span>
+<span><i class="swatch step"></i>Longest step over {limit_ms:g} ms (the gap limit): {sum(_long_step(r, limit_ms) for r in rows)} videos</span>
+</p>
+{_table(rows, limit_ms)}
 
 <h2>Frame rate of each video</h2>
 <p class="key"><span style="color:{PURPLE}">&#9632; over the last {WINDOW} frames (starts at frame {WINDOW})</span>
@@ -103,7 +120,7 @@ the sum done on two videos so that the numbers can be checked against the table.
 <span style="color:{LATE}">&#9632; repeated timestamp</span></p>
 <p class="dim">Left: the first {CLOSE_UP} frames. Right: the whole video; where it is too long to draw
 every frame, the band runs from the lowest to the highest rate in each short run of frames.</p>
-{''.join(_video(r) for r in usable)}
+{''.join(_video(r, limit_ms) for r in usable)}
 </body></html>"""
 
 
@@ -247,20 +264,26 @@ def _columns(rows: list[Row], limit_ms: float) -> str:
             f'</tr></thead><tbody>{body}</tbody></table>')
 
 
-def _table(rows: list[Row]) -> str:
+def _long_step(r: Row, limit_ms: float) -> bool:
+    """Is the video's longest step over the gap limit?"""
+    return (r.longest_step_ms or 0) > limit_ms
+
+
+def _table(rows: list[Row], limit_ms: float) -> str:
     def cell(value, places=0) -> str:
         return "" if value is None else f"{value:,.{places}f}"
     body = []
     for r in rows:
-        marked = ' class="marked"' if (r.start_surplus_ms or 0) > SURPLUS_MS else ""
+        surplus = ' class="surplus"' if (r.start_surplus_ms or 0) > SURPLUS_MS else ""
+        step = ' class="step"' if _long_step(r, limit_ms) else ""
         name = f'<a href="#v{r.order}">{escape(r.file)}</a>' if r.moving else escape(r.file)
         body.append(
-            f"<tr{marked}><td>{r.order}</td><td>{name}</td><td>{escape(r.task or r.kind)}</td>"
+            f"<tr><td>{r.order}</td><td>{name}</td><td>{escape(r.task or r.kind)}</td>"
             f"<td>{r.first_frame_at[11:]}</td><td>{r.frames:,}</td>"
             f"<td>{cell(r.since_previous_ms)}</td><td>{cell(r.wait_ms)}</td>"
-            f"<td>{cell(r.start_surplus_ms)}</td><td>{cell(r.start_repeats)}</td>"
+            f"<td{surplus}>{cell(r.start_surplus_ms)}</td><td>{cell(r.start_repeats)}</td>"
             f"<td>{cell(r.rate_start, 1)}</td><td>{cell(r.rate_rest, 2)}</td>"
-            f"<td>{cell(r.rest_missing_ms)}</td><td>{cell(r.gaps)}</td><td>{cell(r.longest_step_ms)}</td></tr>")
+            f"<td>{cell(r.rest_missing_ms)}</td><td>{cell(r.gaps)}</td><td{step}>{cell(r.longest_step_ms)}</td></tr>")
     return ('<table class="videos"><thead><tr><th>#</th><th>File</th><th>What</th><th>First frame</th><th>Frames</th>'
             "<th>End of previous<br>to file named</th><th>File named<br>to first frame</th>"
             "<th>Surplus<br>at start</th><th>Repeats<br>at start</th><th>Rate at<br>start (fps)</th>"
@@ -268,7 +291,8 @@ def _table(rows: list[Row]) -> str:
             f"</tr></thead><tbody>{''.join(body)}</tbody></table>")
 
 
-def _video(r: Row) -> str:
+def _video(r: Row, limit_ms: float) -> str:
+    coloured = {}           # the fact that carries each colour, as in the table
     facts = [
         ("File named", r.named_at[11:]),
         ("First frame", f"{r.first_frame_at[11:]} ({r.wait_ms:,.0f} ms after the file was named)"),
@@ -281,7 +305,15 @@ def _video(r: Row) -> str:
         facts.append((f"First {min(START_FRAMES, r.frames - 1)} frames",
                       f"surplus {r.start_surplus_ms:,.0f} ms; {r.start_repeats} repeated timestamps, "
                       f"which can make up {r.start_repeats_ms:,.0f} ms"))
-    lines = "".join(f"<tr><th>{escape(k)}</th><td>{escape(v)}</td></tr>" for k, v in facts)
+        if r.start_surplus_ms > SURPLUS_MS:
+            coloured[facts[-1][0]] = "surplus"
+    if r.longest_step_ms is not None:
+        facts.append(("Longest step", f"{r.longest_step_ms:,.0f} ms; {r.gaps or 0} steps over the gap limit of {limit_ms:g} ms"))
+        if _long_step(r, limit_ms):
+            coloured["Longest step"] = "step"
+    lines = "".join(
+        f'<tr><th>{escape(k)}</th><td{f" class={chr(34)}{coloured[k]}{chr(34)}" if k in coloured else ""}>{escape(v)}</td></tr>'
+        for k, v in facts)
     return (f'<h3 id="v{r.order}">{r.order}. {escape(r.file)} '
             f'<span class="dim">{escape(r.task or "unlabelled video")}</span></h3>'
             f'<table class="facts">{lines}</table>'

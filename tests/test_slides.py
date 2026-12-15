@@ -47,7 +47,8 @@ class Numbers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             slides.write(Path(folder), "P99", self.rows, self.videos, STUDY, "1 January 2026")
             names = {p.name for p in Path(folder).rglob("*") if p.is_file()}
-            self.assertEqual(names, {"_variables.yml", "_stamps.md", "_fonts.html", "rate_start.svg", "wait_surplus.svg"})
+            self.assertEqual(names, {"_variables.yml", "_stamps.md", "_fonts.html", "rate_start.svg", "wait_surplus.svg",
+                                     "surplus_start.svg", "missing_frames.svg"})
             self.assertIn('subject: "P99"', (Path(folder) / "_variables.yml").read_text(encoding="utf-8"))
             self.assertIn("**0.0 ms**", (Path(folder) / "_stamps.md").read_text(encoding="utf-8"))
 

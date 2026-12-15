@@ -326,12 +326,12 @@ Slides on the problems in the data, for the study group. Made with Quarto
 
 ```
 presentation/data-problems.qmd    the slides: wording only, no numbers
-presentation/slides.scss          colours and type, to match the app
+presentation/slides.scss          colours and heading font as the app; the text is in Nunito
 presentation/_quarto.yml          Quarto settings
 presentation/_variables.yml       written by slides.py: every number, by name
 presentation/_stamps.md           written by slides.py: a table of timestamps
 presentation/_fonts.html          written by slides.py: the website's fonts (static/fonts), held in the page
-presentation/figures/             written by slides.py: the plots
+presentation/figures/             written by slides.py: the plots. Three are one lean picture each of one problem, from real timestamps (parkour/slide_figures.py): a gap and catch-up, a surplus at the start, missing frames
 static/slides/data-problems.html  the finished slides; the Docs page links to it if it is there
 ```
 
@@ -774,7 +774,8 @@ White page, hairline rules, compact spacing. Colours come from the UQ brand
 palette: purple (`#51247A`) for the title bar, titles and task video, and the
 UQ greys for rules and unlabelled video. Typefaces are UQ's web fonts:
 Montserrat for headings and figures, Roboto for text. Both are bundled in
-`static/fonts/` with their licences, so the app needs no internet after the
+`static/fonts/` with their licences (as is Nunito, which only the slides use,
+for their text), so the app needs no internet after the
 first run. The title bar stays at the top of the window while scrolling. Pages
 that are read (setup, messages) sit in a narrow centred column; pages that
 show data (summaries, docs) use the window width, up to about 1230 px. A
@@ -1225,7 +1226,12 @@ time it is asked for, from the reading the cycle kept; nothing is read from
 the RDM. It is about 2 MB a participant. **Each summary says what it
 belongs to**, at the top: the cycle, the check's ID, when the check started
 and the rules it used, so a page read on its own, or copied elsewhere, can
-be traced. A page made before this was so is made again the next time its
+be traced. In the table of videos two problems are coloured apart, each on
+its own cell: orange for a surplus at the start over 100 ms, purple for a
+longest step over the gap limit in `study.toml`; a key above the table
+counts the videos with each, and each video's own section uses the same
+colours. The row under the pointer is shaded light grey, and its coloured
+cells keep their colour. A page made by an earlier version is made again the next time its
 link is clicked. The page `report.py` makes says "The earlier set. Not part
 of any cycle or check."
 

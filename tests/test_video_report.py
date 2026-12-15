@@ -83,6 +83,22 @@ class Rows(unittest.TestCase):
         self.assertNotIn("moving", video_report.columns())
         self.assertEqual(set(video_report.as_text(rows[0])), set(video_report.columns()))
 
+    def test_surplus_and_longest_step_each_colour_their_own_cell(self):
+        late_start = video("a", T0 - 500_000, burst(T0, 400, 15))       # a surplus at the start
+        gap_later = steady(T0 + 20_100_000, 120)
+        gap_later[60:] = [t + 1_000_000 for t in gap_later[60:]]        # a one-second step, mid-video
+        rows = video_report.build([late_start, video("b", T0 + 20_000_000, gap_later)], STUDY)
+        page = video_report_page.render("P99", rows, "2026-01-01 10:00", limit_ms=100)
+        a, b = (page[page.index(f"<tr><td>{n}</td>"):].split("</tr>")[0] for n in (1, 2))
+        self.assertIn('class="surplus"', a)
+        self.assertNotIn('class="surplus"', b)                          # no surplus at its start...
+        self.assertIn('class="step"', b)                                # ...but its longest step is over the limit
+        self.assertIn("Surplus at start over 100 ms: 1 videos", page)   # the key counts each kind
+        self.assertIn(video_report_page.MARK, page)
+        # With a higher gap limit the same step is no longer coloured.
+        page = video_report_page.render("P99", rows, "2026-01-01 10:00", limit_ms=5000)
+        self.assertNotIn('<td class="step"', page)
+
 
 if __name__ == "__main__":
     unittest.main()

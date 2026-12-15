@@ -171,9 +171,12 @@ def details(check: Check, source: Path, name: str, study: dict) -> Path | None:
     if name not in check.done:
         return None
     file = check.folder / name / DETAILS_FILE
-    # Made now if it is missing, or was made before pages said which check
-    # they belong to.
-    if not file.exists() or f"Check {check.stamp}" not in file.read_text(encoding="utf-8")[:4000]:
+    # Made now if it is missing, or was made by an earlier version of the
+    # page (before pages named their check, or before the present colours).
+    def current(page: str) -> bool:
+        return f"Check {check.stamp}" in page and video_report_page.MARK in page
+
+    if not file.exists() or not current(file.read_text(encoding="utf-8")[:20000]):
         recording = recording_store.load(Path(source) / name, paths.readings(study))
         if recording is None:
             return file if file.exists() else None
