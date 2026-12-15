@@ -56,8 +56,43 @@ files. Nothing here is made up, and nothing is corrected.
 {% if r.stretch %}
 <section>
   <h2>The worst late stretch, frame by frame</h2>
+  {% set st = r.stretch %}
+  <div class="prose">
+    <p>
+      This figure looks closely at one place: the stretch that holds the
+      latest timestamp of the whole session. It shows
+      {{ st.frames | length }} frames in a row from one video.
+    </p>
+    <table class="facts">
+      <tbody>
+        <tr><th>Video file</th><td><code>{{ st.file }}</code></td></tr>
+        <tr><th>What it is</th><td>{{ st.title }}, starting at {{ st.clock }}</td></tr>
+        <tr><th>Frames in this video</th><td>{{ '{:,}'.format(st.video_frames) }}, numbered 0 to {{ '{:,}'.format(st.video_frames - 1) }}</td></tr>
+        <tr><th>Frames shown</th><td><strong>{{ st.frames[0].number }} to {{ st.frames[-1].number }}</strong> ({{ st.frames | length }} frames, {{ '%.1f' | format((st.frames | length) / 30) }} s)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      There are <strong>two plots, one above the other</strong>. Both show
+      the same frames, left to right, by frame number. A point in the top
+      plot and the point straight below it are the same frame.
+    </p>
+    <ul>
+      <li>
+        <strong>Top plot: how late each timestamp is.</strong> One point for
+        each frame. 0 means the timestamp is right. 500 means it is at least
+        half a second late. It is worked out as described above.
+      </li>
+      <li>
+        <strong>Bottom plot: the step from the frame before.</strong> One dot
+        for each frame: its timestamp minus the timestamp of the frame before
+        it. A normal step is about 33 ms, because the camera films 30 frames
+        a second. This is read straight from the timestamp file. Nothing is
+        assumed.
+      </li>
+    </ul>
+  </div>
   <figure class="fig">
-    <span class="fig-source measured">Measured · {{ r.stretch.title }}</span>
+    <span class="fig-source measured">Measured · {{ st.file }} · frames {{ st.frames[0].number }} to {{ st.frames[-1].number }}</span>
     <ul class="legend">
       <li><span class="swatch swatch-line"></span>How late</li>
       <li><span class="swatch swatch-kept"></span>Normal step</li>
@@ -65,17 +100,140 @@ files. Nothing here is made up, and nothing is corrected.
     </ul>
     {{ figures.stretch_chart(r.stretch) }}
     <figcaption>
-      Top: lateness falls step by step as the program catches up. Bottom:
-      a normal step is about 33 ms. Each orange dot at 0 is a frame with
-      exactly the same timestamp as the frame before it. This is the same
+      The dashed lines mark the same frame in both plots. This is the same
       shape as the made-up example on the previous page.
     </figcaption>
   </figure>
+  <div class="prose">
+    <h3>How to read it</h3>
+    <ol>
+      <li>
+        <strong>The gap.</strong>
+        {% if st.gap %}
+        Look at frame {{ st.gap.number }} in the
+        bottom plot: the one high orange dot. Its step is
+        {{ '%.0f' | format(st.gap.step_ms) }} ms, where a normal step is about
+        33 ms. The program was held up here. In the top plot the line jumps
+        up at the same frame. The latest timestamp is at frame
+        {{ st.peak.number }}: at least
+        {{ '%.0f' | format(st.peak.lag_ms) }} ms late.
+        {% else %}
+        In this stretch the gap cannot be seen. The stretch starts at frame
+        {{ st.peak.number }}, the first frame of the video, and that frame is
+        already at least {{ '%.0f' | format(st.peak.lag_ms) }} ms late. So the
+        hold-up came before the first frame of this video was saved, most
+        likely while the program was starting the new video file. The first frame has no frame before it, so it
+        has no dot in the bottom plot.
+        {% endif %}
+      </li>
+      <li>
+        <strong>The catch-up.</strong> {{ 'After the gap, the' if st.gap else 'The' }} waiting frames are
+        saved in a rush. In the top plot the line comes down in steps: each
+        frame is a little less late than the one before. In the bottom plot
+        there are {{ st.n_repeats }} orange dots at 0. Each is a frame with
+        exactly the same timestamp as the frame before it.
+        {% for f in st.frames if f.pause and not (st.gap and f.number == st.gap.number) %}
+        The high orange dot at frame {{ f.number }} is a second, shorter
+        hold-up during the catch-up: a step of
+        {{ '%.0f' | format(f.step_ms) }} ms. The top line goes up a little
+        there, then carries on down.
+        {% endfor %}
+      </li>
+      <li>
+        <strong>Back to normal.</strong>
+        {% if st.caught_up %}
+        From frame {{ st.caught_up.number }}, {{ st.caught_up.number - (st.gap or st.peak).number }}
+        frames after the {{ 'gap' if st.gap else 'start' }}, the top line is back near 0 and the steps in
+        the bottom plot are about 33 ms again.
+        {% else %}
+        The frames shown end before the timestamps are right again.
+        {% endif %}
+      </li>
+    </ol>
+
+    <h3>The same frames as numbers</h3>
+    <p>These are the frames {{ 'around the gap' if st.gap else 'at the start of the stretch' }}, as they are in the timestamp file.</p>
+  </div>
+  <table style="margin-top: 8px">
+    <thead>
+      <tr>
+        <th class="num">Frame</th>
+        <th class="num">Timestamp</th>
+        <th class="num">Step from the frame before<br><span class="dim">bottom plot</span></th>
+        <th class="num">Late by at least<br><span class="dim">top plot</span></th>
+        <th class="wrap">What it is</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in st.sample %}
+      <tr>
+        <td class="num">{{ f.number }}</td>
+        <td class="num">{{ '%.3f' | format(f.stamp) }} s</td>
+        <td class="num">{% if f.step_ms is not none %}{{ '%.0f' | format(f.step_ms) }} ms{% endif %}</td>
+        <td class="num">{{ '%.0f' | format(f.lag_ms) }} ms</td>
+        <td class="wrap">{% if st.gap and f.number == st.gap.number %}<strong>The gap</strong>{% elif f.repeat %}<strong>Repeated timestamp</strong>{% elif f.pause %}<strong>Another gap</strong>{% elif not st.gap or f.number > st.gap.number %}Catching up{% else %}Normal{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="note" style="margin-top: 8px">
+    From <code>{{ st.file }}</code>. The frame number counts from 0 at the
+    first frame of this video. The timestamp is in seconds from that frame.
+  </p>
+  <div class="prose">
+    <h3>How the two plots fit together</h3>
+    <p>
+      The bottom plot shows the <strong>signs</strong> that can be seen
+      directly in the file: a long step, and steps of 0. The top plot
+      shows the <strong>result</strong>: timestamps that are late, and by how
+      much. The rule on the next page looks only for the signs. It does not
+      need the top plot.
+    </p>
+  </div>
 </section>
 {% endif %}
 
 <section>
   <h2>The whole session</h2>
+  {% set tallest = r.columns | max(attribute='lag_ms') %}
+  {% set limit_ms = study.timing.max_step_seconds * 1000 %}
+  <div class="prose">
+    <p>
+      The figure above showed one stretch. This one shows the whole session,
+      from the first frame on the left to the last frame on the right. The
+      clock times are along the bottom.
+    </p>
+    <ul>
+      <li>
+        <strong>The columns.</strong> The session is cut into
+        {{ r.columns | length }} equal slices, each
+        {{ '%.0f' | format(r.slice_seconds) }} s long. Each slice is one
+        column. The height of a column is the lateness of the
+        <strong>latest</strong> timestamp in that slice. So a tall column
+        means at least one frame in that slice is that late. It does not mean
+        the whole slice is late.
+      </li>
+      <li>
+        <strong>The orange strip.</strong> The frames that the rule on the
+        next page removes, on the same left-to-right scale.
+      </li>
+      <li>
+        <strong>The bottom strip.</strong> Which parts of the session are
+        task video and which are unlabelled video.
+      </li>
+    </ul>
+    <div class="example">
+      <p>
+        <strong>Example.</strong> The tallest column is the slice around
+        {{ tallest.clock }}. It holds the timestamp that is at least
+        {{ '%.0f' | format(tallest.lag_ms) }} ms late: the stretch shown in
+        the figure above. In all,
+        {{ r.columns | selectattr('lag_ms', 'gt', limit_ms) | list | length }}
+        of the {{ r.columns | length }} columns are taller than
+        {{ '%g' | format(limit_ms) }} ms.
+      </p>
+    </div>
+  </div>
   <figure class="fig">
     <span class="fig-source measured">Measured · all {{ '{:,}'.format(r.n_frames) }} frames</span>
     <ul class="legend">
@@ -84,10 +242,9 @@ files. Nothing here is made up, and nothing is corrected.
     </ul>
     {{ figures.session_chart(r) }}
     <figcaption>
-      The session is cut into {{ r.columns | length }} equal slices. Each
-      column is the latest timestamp in that slice. Late stretches are short
-      and scattered. The orange marks show the frames the rule on the next
-      page removes: they sit under the tall columns.
+      What to take from it: late stretches are short and scattered through
+      the session. The orange marks sit under the tall columns, so the rule
+      removes the frames where the timestamps are late.
     </figcaption>
   </figure>
 </section>

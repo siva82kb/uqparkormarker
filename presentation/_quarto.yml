@@ -1,0 +1,24 @@
+# The presentation on the problems in the data. Made with: uv run python slides.py
+project:
+  output-dir: _output
+  render:
+    - data-problems.qmd
+
+format:
+  revealjs:
+    embed-resources: true       # one HTML file that needs nothing else
+    theme: [default, slides.scss]
+    include-in-header: _fonts.html    # the website's fonts, written by slides.py
+    slide-number: true
+    width: 1280
+    height: 720
+    margin: 0                   # the title bars run edge to edge; slides.scss sets the side space
+    center: false
+    transition: none
+    controls: true
+    progress: true
+    hash: true
+    navigation-mode: linear
+    # The title slide: purple over the top 70% of the screen, edge to edge, white below.
+    title-slide-attributes:
+      data-background-gradient: "linear-gradient(to bottom, #51247a 0%, #51247a 70%, #ffffff 70%, #ffffff 100%)"

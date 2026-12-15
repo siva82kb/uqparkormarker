@@ -1,0 +1,255 @@
+---
+title: "UQ Parkour: Data Issues & Others"
+subtitle: ""
+author: "Sivakumar Balasubramanian"
+date: 16 December 2026
+date-format: "D MMMM YYYY"
+# Notes for whoever edits this file (they are not shown on any slide):
+# The slides hold no numbers. Every number is a "var" shortcode and comes from
+# _variables.yml, which slides.py writes from the report on the videos.
+# To change a number, do not type it here: run  uv run python slides.py
+# The slides show findings. The full explanation of the method is in the app's
+# Docs pages; do not repeat it here.
+---
+
+## Data Recording Set-Up
+
+**Three main components:**
+
+- Video data from a webcam (~30Hz) recorded using a custom-built python GUI on a PC.
+- APDM sensors time-sycned to the same PC recording the video data.
+- And others... ActivPal and and foot pressure mat.
+
+The protocol also has two jump tasks, at the start and end, which can also be used for syncrhonizing the video and the sensor data.
+
+
+## What is recorded
+
+For each participant, one folder of videos:
+
+| File | What it holds |
+|---|---|
+| `task_….avi`, `unlabelled_….avi` | a video: one file for each task, and one for each stretch between tasks |
+| the same name, `.vidt` | its timestamps: one time for each frame |
+| `experiment_details.json` | which task each video is |
+
+
+**Example**
+
+Participant {{< var subject >}}: **{{< var videos >}} videos**, **{{< var frames >}} frames**, each frame with one timestamp.
+
+::: {.dim .small}
+The number at the end of a file name is also a time: when the recording program started that video.
+:::
+
+
+## Issues with the Data
+
+Each video frame has one timestamp. Ideally, its  lines-up with the sensor timestamps. 
+
+Four observations in the recorded data that break this synchronization:
+
+1. **Repeated timestamps.** Two frames in a row carry exactly the same time.
+2. **Gaps.** The step from one frame to the next is much longer than it should be.
+3. **A surplus of frames when recording begins.** The first video starts with more frames than the camera can film in that time.
+4. **Missing frames.** In a few videos the camera delivered fewer frames than it should have. A clip cut there covers more than one second.
+
+::: {.open}
+**Behind 1 to 3:** a timestamp is the time a frame was *saved*, not the time it was *filmed*. Frames that wait to be saved get timestamps that are **late**.
+:::
+
+::: {.dim .small}
+Checked at the start of video {{< var first_order >}}: the frames with a repeated timestamp are different pictures, not copies. So frames were waiting.
+:::
+
+::: {.dim .small}
+Seen in the cleanest participant. The other five looked at so far have more of 1 and 2; 3 and 4 have not been measured in them.
+:::
+
+
+
+## What a timestamp file looks like
+
+The first {{< var first_start_frames >}} frames of video {{< var first_order >}} take 3 seconds. These are its first few:
+
+{{< include _stamps.md >}}
+
+A normal step is 33 ms: the camera films 30 frames a second.
+
+::: {.open}
+A step of 0 means two frames in a row carry **exactly the same time**. That should not happen.
+:::
+
+## Two signs that something is wrong
+
+In all {{< var frames >}} frames of participant {{< var subject >}}:
+
+::: {.columns}
+::: {.column width="48%"}
+[{{< var repeats >}}]{.big}
+
+**repeated timestamps**
+
+A frame with exactly the same time as the frame before it.
+:::
+::: {.column width="48%"}
+[{{< var gaps >}}]{.big}
+
+**gaps over {{< var limit_ms >}} ms**
+
+A step much longer than 33 ms. The longest is {{< var longest_step_ms >}} ms.
+:::
+:::
+
+::: {.dim}
+This is the cleanest of the six participants looked at so far.
+:::
+
+## The start of the session: the frame rate
+
+Frames a second, worked out from the timestamps alone. Video {{< var first_order >}}, first 150 frames.
+
+![](figures/rate_start.svg){width=100%}
+
+::: {.small}
+Purple: over the last 15 frames. Grey: from frame 0 up to each frame. Orange marks: repeated timestamps. Dashed: 30 frames a second.
+:::
+
+## The start of the session: the numbers
+
+::: {.columns}
+::: {.column width="48%"}
+**The wait**
+
+| | |
+|---|---|
+| File named | {{< var first_named >}} |
+| Timestamp of frame 0 | {{< var first_frame >}} |
+| **Wait** | **{{< var first_wait_ms >}} ms** |
+:::
+::: {.column width="48%"}
+**The surplus of frames**
+
+| | |
+|---|---|
+| Time to film {{< var first_start_frames >}} frames | {{< var first_filming_s >}} s |
+| Time their timestamps span | {{< var first_span_s >}} s |
+| **Surplus** | **{{< var first_surplus_ms >}} ms** |
+:::
+:::
+
+About **{{< var first_extra_frames >}} more frames** were saved than the camera can film in that time: {{< var first_rate_start >}} frames a second at the start, then {{< var first_rate_rest >}}.
+
+The {{< var first_repeats >}} repeated timestamps can make up {{< var first_repeats_ms >}} ms. That is enough to account for the surplus.
+
+## Is it every video, or only the first?
+
+One dot for each of the {{< var videos >}} videos.
+
+::: {.columns}
+::: {.column width="56%"}
+![](figures/wait_surplus.svg){width=100%}
+:::
+::: {.column width="42%"}
+::: {.small}
+**Only video {{< var first_order >}}** has a long wait and a surplus to match.
+
+The other {{< var others >}} videos:
+
+- wait: {{< var others_wait_median_ms >}} ms in the middle, {{< var others_wait_max_ms >}} ms at most
+- surplus: {{< var others_surplus_median_ms >}} ms in the middle, {{< var others_surplus_max_ms >}} ms at most
+- from the end of one video to the start of the next: {{< var between_min_ms >}} to {{< var between_max_ms >}} ms
+
+So this happens when recording begins, not at every change of video.
+:::
+:::
+:::
+
+## What we do not know yet
+
+The timestamps fit two different stories equally well.
+
+::: {.columns}
+::: {.column width="48%"}
+::: {.known}
+**1. Frames were waiting**
+
+About half a second of frames had built up before the first was saved. They were then saved in a rush.
+
+The pictures are all different. The first timestamps are **about {{< var first_surplus_ms >}} ms late**.
+:::
+:::
+::: {.column width="48%"}
+::: {.known}
+**2. Frames were saved twice**
+
+The saving ran faster than the camera, and the same picture was saved again with the same time.
+
+**No timestamp is late.** The video holds {{< var first_repeats >}} duplicate pictures.
+:::
+:::
+:::
+
+::: {.open}
+**To settle it:** compare the pictures of the repeated frames. Not yet done.
+:::
+
+## A different problem: too few frames
+
+Videos {{< var short_videos >}} are recorded one after another, from {{< var short_from >}} to {{< var short_to >}}.
+
+At the start of each, the frames span **more** time than they take to film: up to {{< var short_worst_ms >}} ms more.
+
+Video {{< var missing_order >}} is short by {{< var missing_ms >}} ms after its start: about {{< var missing_frames >}} frames that the camera never delivered. Its rate is {{< var missing_rate >}} frames a second, not 30.
+
+::: {.open}
+A clip is always the same number of frames. Cut from a stretch like this, it covers more than one second of real time and plays faster than life.
+:::
+
+## What was done for the ICORR paper
+
+The quickest safe choice, not a fix:
+
+- Use **one participant**: the one least affected.
+- Never cut a clip from a second that contains a repeated timestamp or a gap over {{< var limit_ms >}} ms.
+- Correct nothing.
+
+::: {.dim}
+Across the six participants looked at, this rule keeps 88 to 97.5% of possible clips, and leaves 1 to 8 of the 91 tasks with no clip at all.
+:::
+
+::: {.open}
+The rule does not look for missing frames.
+:::
+
+## The other participants
+
+Measured in November, for the six participants whose videos sit directly in the video folder:
+
+| | Cleanest participant | The other five |
+|---|---|---|
+| Frames stamped more than 0.2 s late | 0.03% | 2 to 3.3% |
+| Worst single timestamp | 0.55 s late | 2 to 11 s late |
+| Time with no frames, in a session | 5.2 s | up to 17.7 s |
+
+::: {.dim .small}
+"Late" here assumes the first story on the earlier slide. The remaining participants have their videos in session subfolders and have not been looked at.
+:::
+
+## Open questions
+
+1. **Waiting or saved twice?** Compare the pictures of repeated frames.
+2. **Missing frames.** No rule yet. How many clips are affected in each participant?
+3. **The other participants.** Run the same report for each, and for those with session subfolders.
+4. **The sensors.** Do they share the video computer's clock? This decides what the jump at the start and end of each session is needed for.
+5. **Everything outside the video folder** has not been looked at.
+
+## Where to look
+
+- **This report, video by video:** `data4annotation/{{< var subject >}}/report/videos.html`, made by `report.py`.
+- **How the app chooses clips, and the timestamp problem in full:** the Docs pages in the app.
+- **These slides** are made from the report by `slides.py`. No number here was typed by hand.
+
+::: {.dim .small}
+Made {{< var made >}} from the timestamp files of participant {{< var subject >}}.
+:::

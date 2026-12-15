@@ -20,6 +20,7 @@ SESSION_BINS = 200          # columns in the whole-session chart
 STRETCH_FLOOR = 0.03        # a late stretch lasts while the lag stays above this
 STRETCH_PAD = 20            # frames shown either side of the stretch
 STRETCH_MAX = 240           # most frames shown
+SAMPLE_BEFORE, SAMPLE_AFTER = 2, 6      # frames listed either side of the gap
 LAG_BANDS = [(0, 25), (25, 50), (50, 75), (75, 100), (100, 200), (200, 400), (400, None)]
 MOST_AFFECTED = 8           # rows in the table of videos that lose most
 
@@ -29,6 +30,7 @@ class Frame:
     """One frame of the stretch shown in close-up."""
 
     number: int
+    stamp: float            # seconds from the video's first stamp
     step_ms: float | None   # from the previous frame's stamp; None for frame 0
     lag_ms: float
     repeat: bool
@@ -38,12 +40,23 @@ class Frame:
 
 @dataclass
 class Stretch:
-    title: str              # which video it is from
+    title: str              # which video it is from: the task, or "Unlabelled video"
+    file: str               # that video's file name
+    clock: str              # when that video starts, by its first stamp
+    video_frames: int       # how many frames that video has
     frames: list[Frame]
     removed_runs: list[tuple[int, int]]     # first and last frame number
     frame_axis: Axis
     lag_axis: Axis
     step_axis: Axis
+    # The three parts of the late stretch, so that the page can point at them.
+    gap: Frame | None       # the frame with the longest step: where the hold-up shows.
+                            # None if the stretch starts at the video's first frame:
+                            # the hold-up was then before the video, and has no step.
+    peak: Frame             # the frame whose stamp is latest
+    caught_up: Frame | None # the first frame after the peak that is on time again
+    n_repeats: int          # repeated stamps from the gap to there
+    sample: list[Frame]     # a few frames either side of the gap, for a table
 
 
 @dataclass
@@ -88,6 +101,7 @@ class Report:
 
     stretch: Stretch | None
     columns: list[Column]
+    slice_seconds: float            # how much of the session one column covers
     column_axis: Axis
     removed_spans: list[tuple[float, float]]    # left and width, percent
     timeline: list[summary.Span]
@@ -174,8 +188,9 @@ def build(videos: list[Video], study: dict) -> Report | None:
         missing_within=sum(_excess(v) for v in usable),
         missing_worst=_most_missing(usable, zone),
         steps=_bands([s * 1000 for s in all_steps], _step_bands(max_step)),
-        stretch=_stretch(max(measured, key=lambda m: max(m.lags)), max_step),
+        stretch=_stretch(max(measured, key=lambda m: max(m.lags)), max_step, zone),
         columns=columns,
+        slice_seconds=span / 1e6 / SESSION_BINS,
         column_axis=chart.axis(0, max(c.lag_ms for c in columns), about=4),
         removed_spans=_removed_spans(measured, origin, span),
         timeline=summary.timeline(usable),
@@ -279,7 +294,7 @@ def _lag_bands(lags_seconds: list[float]) -> list[Band]:
     return _bands([x * 1000 for x in lags_seconds], bands)
 
 
-def _stretch(m: _Measured, max_step: float) -> Stretch:
+def _stretch(m: _Measured, max_step: float, zone: timezone) -> Stretch:
     """The frames around the largest lag in a video, for the close-up."""
     peak = max(range(len(m.lags)), key=m.lags.__getitem__)
     first = last = peak
@@ -290,9 +305,11 @@ def _stretch(m: _Measured, max_step: float) -> Stretch:
     first = max(0, first - STRETCH_PAD)
     last = min(len(m.lags) - 1, last + STRETCH_PAD, first + STRETCH_MAX - 1)
 
+    times = m.video.times
     frames = [
         Frame(
             number=i,
+            stamp=(times[i] - times[0]) / 1e6,
             step_ms=m.steps[i - 1] * 1000 if i else None,
             lag_ms=m.lags[i] * 1000,
             repeat=i > 0 and m.steps[i - 1] <= 0,
@@ -302,8 +319,20 @@ def _stretch(m: _Measured, max_step: float) -> Stretch:
         for i in range(first, last + 1)
     ]
     runs = chart.runs([f.removed for f in frames])
+    at_peak = peak - first
+    at_gap = max(range(at_peak + 1), key=lambda k: frames[k].step_ms or 0)
+    after = next((k for k in range(at_peak + 1, len(frames))
+                  if frames[k].lag_ms <= STRETCH_FLOOR * 1000), None)
     return Stretch(
+        gap=frames[at_gap] if frames[at_gap].step_ms is not None else None,
+        peak=frames[at_peak],
+        caught_up=frames[after] if after is not None else None,
+        n_repeats=sum(f.repeat for f in frames[at_gap:after]),
+        sample=frames[max(0, at_gap - SAMPLE_BEFORE):at_gap + SAMPLE_AFTER + 1],
         title=_label(m.video),
+        file=m.video.path.name,
+        clock=_local(times[0], zone).strftime("%H:%M:%S"),
+        video_frames=len(times),
         frames=frames,
         removed_runs=[(first + a, first + b) for a, b in runs],
         frame_axis=Axis(first, last, _frame_ticks(first, last)),

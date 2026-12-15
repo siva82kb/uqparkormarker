@@ -143,6 +143,43 @@ the sync to the sensors remain to be done.
   is equally likely. `start_time` and
   `end_time` in `segments.csv` are raw stamps of the first and last frame.
   The share of windows left out is shown on the summary page.
+- **Two readings of repeats at the start of a video (found 2026-12-15;
+  settled for one video only).** In the cleanest participant, the latest stamp of the session
+  is frame 0 of the first video: 57 frames whose stamps span 1.32 s, 18 of
+  them repeats, then a steady 30 fps. The file was named 0.51 s before the
+  first stamp. Either frames had waited (the stamps are about 0.5 s late,
+  as `lag.py` and the evidence page assume) or frames were saved twice (no
+  stamp is late, 18 pictures are duplicates). The stamps cannot tell these
+  apart. Comparing the pictures in the `.avi` does. Done by hand on
+  2026-12-15 for the first 40 frames of that video: the 12 frames with a
+  repeated stamp take as many bytes in the file as their neighbours and
+  have as many changed pixels, so they are different pictures. There the
+  frames were waiting and the stamps are late. Do not state this for other
+  videos or participants until the data check has looked at them.
+- **Roles and the data check (agreed 2026-12-15, not built).** `PLAN.md`
+  section 11. An admin checks the data, then makes and shares clips;
+  annotators only annotate. A check is always all participants under one
+  set of rules, from one Check button, kept in a dated folder under
+  `data4annotation/_checks/`. Never offer a check of one participant
+  alone. Do not start the long run on the RDM until the user says so.
+- **Report on a subject's videos.** `report.py`, run by hand, writes
+  `data4annotation/<subject>/report/videos.csv` and `videos.html`
+  (`parkour/video_report.py`, `video_report_page.py`): for each video, the
+  end of the video before it, the time in the file name, the first stamp,
+  the surplus of frames at the start, and the frame rate by the stamps.
+  Measured values only.
+- **Presentation.** `slides.py`, run by hand, makes Quarto slides on the
+  problems in the data: `presentation/data-problems.qmd` rendered to
+  `static/slides/data-problems.html`, linked from the Docs page. The
+  `.qmd` holds wording only. Never type a number or a participant into it:
+  add the number to `parkour/slides.py` and write `{{< var name >}}`
+  (`tests/test_slides.py` checks both). The slides show findings and point
+  to the docs pages; they do not explain the method again. They use the
+  website's fonts and colours (`presentation/slides.scss` follows
+  `static/style.css`; the fonts are put inside the page from `static/fonts`).
+  Whether the
+  generated files, which hold one participant's numbers, may be committed
+  is not decided: ask before committing them.
 - **Docs pages.** Four pages under `/docs` (`timing-problem`,
   `timing-evidence`, `timing-rule`, `timing-open`) explain the problem, show
   it in the loaded subject's stamps, and set out the rule with its pros,

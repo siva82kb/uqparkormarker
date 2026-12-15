@@ -25,4 +25,18 @@
   </ol>
 </section>
 {% endfor %}
+
+{% if slides %}
+<section>
+  <h2>Presentation</h2>
+  <p class="note">Slides on the problems found in the data so far. They open in a new tab. Use the arrow keys to move through them.</p>
+  <ol class="contents">
+    <li>
+      <span class="contents-number">&rarr;</span>
+      <a class="contents-link" href="{{ url_for('static', filename=slides) }}" target="_blank" rel="noopener">Problems in the video data</a>
+      <span class="contents-about">What the timestamps show, what was done about it, and what is still open.</span>
+    </li>
+  </ol>
+</section>
+{% endif %}
 {% endblock %}

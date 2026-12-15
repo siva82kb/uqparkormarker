@@ -481,7 +481,10 @@ def annotation_summary():
 
 @app.route("/docs")
 def docs_index():
-    return render_template("docs/index.html", groups=docs.GROUPS)
+    # The presentation is one ready-made file (slides.py makes it); link it if it is there.
+    slides = "slides/data-problems.html"
+    return render_template("docs/index.html", groups=docs.GROUPS,
+                           slides=slides if (Path(app.static_folder) / slides).is_file() else None)
 
 
 @app.route("/docs/<slug>")

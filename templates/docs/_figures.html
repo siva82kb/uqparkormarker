@@ -186,6 +186,23 @@
           cx="{{ st.frame_axis.at(f.number, L, R) }}" cy="{{ st.step_axis.at(f.step_ms, b_bot, b_top) }}"/>
   {% endfor %}
 
+  {# The three parts of the late stretch, marked through both charts #}
+  {% if st.gap %}
+  {% set x_gap = st.frame_axis.at(st.gap.number, L, R) %}
+  <line class="guide" x1="{{ x_gap }}" y1="{{ a_top - 4 }}" x2="{{ x_gap }}" y2="{{ a_bot }}"/>
+  <line class="guide" x1="{{ x_gap }}" y1="{{ b_top }}" x2="{{ x_gap }}" y2="{{ b_bot }}"/>
+  <text class="t-strong t-late" x="{{ x_gap - 6 }}" y="{{ a_top - 6 }}" text-anchor="end">1. Gap</text>
+  <text class="t-strong t-late" x="{{ x_gap + 6 }}" y="{{ a_top - 6 }}">2. Catch-up</text>
+  {% else %}
+  <text class="t-strong t-late" x="{{ L }}" y="{{ a_top - 6 }}">2. Catch-up</text>
+  {% endif %}
+  {% if st.caught_up %}
+  {% set x_back = st.frame_axis.at(st.caught_up.number, L, R) %}
+  <line class="guide" x1="{{ x_back }}" y1="{{ a_top - 4 }}" x2="{{ x_back }}" y2="{{ a_bot }}"/>
+  <line class="guide" x1="{{ x_back }}" y1="{{ b_top }}" x2="{{ x_back }}" y2="{{ b_bot }}"/>
+  <text class="t-strong" x="{{ x_back + 6 }}" y="{{ a_top - 6 }}">3. Back to normal</text>
+  {% endif %}
+
   {% for tick in st.frame_axis.ticks %}
   <text class="t-small t-num" x="{{ st.frame_axis.at(tick, L, R) }}" y="{{ b_bot + 18 }}" text-anchor="middle">{{ tick | int }}</text>
   {% endfor %}

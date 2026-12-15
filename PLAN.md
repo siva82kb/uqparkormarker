@@ -280,6 +280,80 @@ the archive and the clips, `segments.csv` and `design.toml` are kept, so
 the same clips can be labelled again. The app itself still never deletes
 clips or labels.
 
+### A report on a subject's videos
+
+`report.py` is run by hand: `uv run python report.py` (or `... report.py Pxx`).
+It is the first of the programs that look for problems in the data, made for
+a presentation on those problems. It writes, from the saved reading of the
+timestamps, to `data4annotation/<subject>/report/`:
+
+- `videos.csv`: one row for each video (`parkour/video_report.py` lists the
+  columns).
+- `videos.html`: a page that opens by itself, with the same table, a plot of
+  the wait before the first frame against the surplus at the start, and for
+  each video the frame rate by the timestamps: over the last 15 frames
+  (drawn from frame 15, where the window is first full) and from frame 0 up
+  to each frame.
+
+For each video three times are lined up: the last timestamp of the video
+before it, the time in this video's file name, and the timestamp of its
+first frame. The *surplus at the start* is the time the first 90 frames take
+to film at the nominal rate, minus the time their timestamps span. A
+positive surplus means frames were saved faster than the camera films.
+
+Only measured values. Nothing is corrected, and the report has no effect on
+which clips are chosen. Still to do: the same for the other subjects, a
+report across subjects, and checks beyond timestamps.
+
+### The presentation (started)
+
+Slides on the problems in the data, for the study group. Made with Quarto
+(revealjs) into one HTML file that holds everything it needs.
+
+```
+presentation/data-problems.qmd    the slides: wording only, no numbers
+presentation/slides.scss          colours and type, to match the app
+presentation/_quarto.yml          Quarto settings
+presentation/_variables.yml       written by slides.py: every number, by name
+presentation/_stamps.md           written by slides.py: a table of timestamps
+presentation/_fonts.html          written by slides.py: the website's fonts (static/fonts), held in the page
+presentation/figures/             written by slides.py: the plots
+static/slides/data-problems.html  the finished slides; the Docs page links to it if it is there
+```
+
+`uv run python slides.py` works out the report, writes the three generated
+parts, runs Quarto and copies the result into `static/slides/`
+(`parkour/slides.py` holds the logic). A number appears in the slides as
+`{{< var name >}}`, never typed; a test checks that every name the slides
+use is supplied and that the slides name no participant. Quarto is needed
+only on the computer that makes the slides.
+
+The slides show findings and point to the Docs pages for the method; they
+do not explain the method a second time.
+
+Not decided: whether the generated parts and the finished file, which hold
+one participant's numbers and video file names, are committed (decision K
+says participant data is never committed). Until that is decided they are
+not committed. Also to do: copy the finished file to the shared folder.
+
+Found with it in the one subject reported so far: only the first video of
+the session has a surplus at its start (about 0.5 s, with a wait of about
+0.5 s between the file being named and the first frame). At the other 200
+changes of video the wait is a few hundredths of a second and there is no
+surplus. Whether the surplus is frames that waited (late timestamps) or
+frames saved twice (no lateness) cannot be told from the timestamps; the
+pictures have to be compared.
+
+That comparison was done by hand on 2026-12-15 for the start of that one
+video. For each of its first 40 frames, the bytes the frame takes in the
+`.avi` and the share of pixels unchanged from the frame before were
+measured. The 12 frames with a repeated timestamp look like their
+neighbours (about 27,000 bytes and about 61% of pixels unchanged while the
+scene is still), so they are separately filmed pictures, not copies. For
+this video the frames were waiting and the first timestamps are late. Not
+checked: the other repeats of this subject, and the other subjects. The
+data check (section 11) is to do this for every repeat.
+
 ## 2. Source data (as found on the RDM)
 
 The source folder holds one folder per participant, named `P` plus digits,
@@ -599,6 +673,8 @@ study.toml          every design choice: labels, segment count, share from task 
 local.toml          study folder, subject, rater name and the name used for uploads; written by the app (ignored by git). Optional `clip_limit` for testing with a few clips
 app.py              Flask routes only; no logic
 reset.py            run by hand: clear a subject's clips and set its labels aside, to start afresh
+report.py           run by hand: write the report on a subject's videos (videos.csv, videos.html)
+slides.py           run by hand: make the presentation from the report (needs Quarto)
 parkour/
     config.py       load study.toml and local.toml
     vidt.py         decode .vidt timestamp files
@@ -622,6 +698,9 @@ parkour/
     devreload.py    developer mode (`app.py --dev`): tell the open page when the app's files change
     annotations.py  a rater's clip order; read and append the annotation CSV (two labels per clip, one for each arm)
     reset.py        what a reset removes, keeps and sets aside
+    video_report.py       the report: one row of measured facts for each video
+    video_report_page.py  the report as one page that opens by itself, with the plots
+    slides.py             the numbers, table and figures the presentation is made from
 templates/          base, setup, unreachable, transfer, signin, loading, summary, generate, mismatch,
                     annotate, done, _upload_outcome (part of done), annotation_summary
 templates/docs/     the docs pages: shared frame, contents, figures, one file per page
@@ -748,6 +827,129 @@ in the code.
 | AD | Mix of task and unlabelled clips | 70% of clips from task video and 30% from unlabelled video, for now (`task_share` in `study.toml`). The two kinds are sampled separately. |
 | L | Guarding against design changes | Settings in `study.toml`; sampling strategies swappable by name; `dataset.py` is the only module that knows the folder layout; each generated set saves a copy of the settings and seed it was made with. |
 
+| AE | Who does what | Two roles. An admin checks the data and makes and shares the clips. Annotators only annotate. See section 11. Agreed 2026-12-15, not built. |
+| AF | The data check | Always all participants, under one set of rules, started from one button. Never one participant alone. See section 11. Agreed 2026-12-15, not built. |
+
 ### Still open
 
-None at present.
+- What "clean-up" of the data covers, between the check and generating
+  clips. Left out for now.
+
+## 11. Roles and the data check (agreed 2026-12-15, not built)
+
+This changes the user flow in section 1. Until it is built, sections 1 to 9
+describe what the app does.
+
+### Two roles
+
+**Annotator** (the default). Sets the study folder, fetches the shared
+clips, signs in, annotates, uploads. Nothing else. If no clips are shared
+yet, the app says nothing is ready to annotate and stops. The title bar
+shows Annotation summary (the annotator's own work only) and Docs (all
+pages).
+
+**Admin.** Does everything that comes before annotation, and does not
+annotate. The admin pages are turned on by a setting in `local.toml`, set
+by starting the app with a separate `admin.bat`. Annotators only get
+`run.bat`. It is a setting, not a password: the code sits on every
+computer, so a password would stop nobody.
+
+### Admin steps, in order
+
+1. **Check.** Read the videos, make the data summary and run every check.
+   One step.
+2. **Clean-up.** Not defined yet.
+3. **Generate clips.** Allowed only when the last check is complete and was
+   made with the rules now in `study.toml`.
+4. **Share.** Put the clips on the RDM. Only then can annotators fetch them.
+5. **Ratings.** See what annotators have uploaded.
+
+The admin home page is a table of all participants in the study folder,
+one row each, with the step each has reached.
+
+### The check
+
+- A check covers **all participants under one set of rules**. A check of
+  one participant alone is not offered. If the rules change, the check is
+  run again for everyone.
+- Participants whose videos are in session subfolders are left out for now
+  (decision X).
+- There is **one Check button**. What it asks depends on the last check:
+
+  | Last check | The button offers |
+  |---|---|
+  | Stopped part-way, rules unchanged | Continue it / Start a new one / Cancel |
+  | Stopped part-way, rules changed | Start a new one / Cancel |
+  | Complete, or none yet | "Start a new check of all participants?" Yes / Cancel |
+  | Running now | No question: the live progress |
+
+- **Continue** keeps the participants already finished, redoes the one that
+  was cut off from its start, then does the rest, in the same folder. The
+  log records the restart.
+- **A new check** gets a new folder. Old checks are never deleted.
+- A check has a slow part (reading files from the RDM) and a fast part
+  (applying the rules). A new check **reuses the files already read**,
+  unless the box "Read everything again from the RDM" is ticked.
+- **Progress is verbose**: one line for each file read, with the count and
+  the time, shown live on the page and written to the log. Each
+  participant's report can be opened as soon as that participant is done.
+- If the study folder cannot be reached, the page says so and nothing is
+  started.
+
+### Where a check is kept
+
+```
+data4annotation/_checks/<date and time started>/
+    rules.toml          the rules the check used
+    log.txt             every line of progress
+    summary.csv         one row for each participant
+    <Pxx>/videos.csv    one row for each video
+```
+
+The pages are drawn by the app from these files.
+
+### What is checked, for each participant
+
+Files:
+
+1. Folder layout: videos directly in the video folder, or in session
+   subfolders.
+2. Every `.avi` has a `.vidt`, and the reverse.
+3. Frames in the `.avi` equal timestamps in the `.vidt`.
+4. `experiment_details.json` is there and names every task video.
+5. The jump recordings at the start and end are there.
+
+Timestamps, for each video:
+
+6. Repeated timestamps: how many, and the longest run in a row.
+7. Gaps over the limit: how many, and the longest step.
+8. Timestamps that go backwards.
+9. Wait: first timestamp minus the time in the file name.
+10. Time since the end of the video before.
+11. Surplus of frames at the start.
+12. Missing frames after the start, and the frame rate by the timestamps.
+13. Lateness: the worst, and the share of frames over 0.2 s late.
+
+Session:
+
+14. Length, number of videos and frames, time with no frames.
+15. Share of clips the current rule keeps, and tasks left with no clip.
+
+Pictures (reads the `.avi`, the slowest part):
+
+16. For each repeated timestamp: is the picture a copy of the one before,
+    or a different picture? Judged by the bytes the frame takes in the file.
+
+### Order of building
+
+1. Roles: `admin.bat`, the setting, annotators kept out of the data summary
+   and generating.
+2. Admin home: the table of participants.
+3. The check: the button and its questions, the dated folder, the live log,
+   continue or new, the saved rules, reuse of files read.
+4. The 16 checks, a report page for each participant and one summary across
+   them. `report.py` becomes a thin command over the same module.
+5. Generating clips is blocked until a check matches the current rules.
+
+Docs pages, the `.md` files and tests are updated with each step. The long
+run on the RDM starts only at step 4, when the user says so.

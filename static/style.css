@@ -793,6 +793,9 @@ h1.title { font-size: clamp(1.9rem, 3.4vw, 2.6rem); letter-spacing: -0.02em; }
 }
 .example p:last-child { margin-bottom: 0; }
 
+.facts { width: auto; margin: 8px 0 12px; }          /* a short list of name and value */
+.facts th { padding-right: 24px; text-align: left; font-weight: 500; color: var(--ink-soft); white-space: nowrap; }
+.facts th, .facts td { border: 0; padding-top: 2px; padding-bottom: 2px; }
 .fig { margin: 16px 0 0; }
 .fig figcaption { max-width: var(--measure); margin-top: 8px; color: var(--ink-soft); font-size: 0.9rem; }
 .fig + .prose { margin-top: 14px; }
@@ -833,6 +836,7 @@ h1.title { font-size: clamp(1.9rem, 3.4vw, 2.6rem); letter-spacing: -0.02em; }
 .diagram .t-num { font-variant-numeric: tabular-nums; }
 .diagram .grid { stroke: var(--line); stroke-width: 1; }
 .diagram .rule { stroke: var(--ink-soft); stroke-width: 1; }
+.diagram .guide { stroke: var(--late); stroke-width: 1; stroke-dasharray: 4 3; }   /* marks one frame in both charts */
 .diagram .mark { fill: var(--neutral); }
 .diagram .mark-late { fill: var(--late); }
 .diagram .link { stroke: var(--neutral); stroke-width: 1; }

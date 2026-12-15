@@ -256,6 +256,55 @@ doing anything.
   also forgets the name your ratings were uploaded under.
 - `uv run python reset.py Pxx` resets another participant's folder.
 
+## A report on a participant's videos
+
+To see what the timestamps of every video show, run:
+
+```
+uv run python report.py
+```
+
+It writes two files to `data4annotation/<participant>/report/`:
+
+- `videos.csv`: one row for each video.
+- `videos.html`: the same as a table, with a frame-rate plot for each video.
+  Double-click it to open it. It needs neither the app nor the internet.
+
+For each video it lines up three times: the last timestamp of the video
+before it, the time in this video's file name, and the timestamp of this
+video's first frame. It then works out the frame rate from the timestamps.
+
+Example. A video's first 90 frames take 3 s to film at 30 frames a second.
+If their timestamps span only 2.5 s, the report shows a surplus of 500 ms at
+the start: frames were saved faster than the camera films.
+
+It reads the timestamps saved on this computer, so it takes seconds. Nothing
+is changed, here or in the study folder. `uv run python report.py Pxx`
+reports on another participant; if that participant's videos have not been
+read before, they are read from the study folder first, which is slow.
+
+## The presentation
+
+Slides on the problems found in the data are in the app: open **Docs** and
+look under "Presentation". They are one file,
+`static/slides/data-problems.html`, which can also be copied anywhere and
+opened with a double-click. Use the arrow keys to move through the slides.
+
+To make the slides again after the data or the wording has changed:
+
+```
+uv run python slides.py
+```
+
+This needs [Quarto](https://quarto.org) on the computer that makes them.
+Raters do not need it.
+
+- The wording is in `presentation/data-problems.qmd`. Edit that file to
+  change what a slide says.
+- The numbers are not in that file. Each is written as
+  `{{< var name >}}`, and `slides.py` fills it in from the report on the
+  videos. So a number on a slide is never typed by hand.
+
 ## Settings
 
 `study.toml` holds the study design: the category labels, the number of
