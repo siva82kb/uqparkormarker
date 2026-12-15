@@ -171,10 +171,11 @@ class Clips(TwoComputers):
         with self.assertRaises(share.Unreachable):
             share.pack(gone, SUBJECT)
 
-    def test_new_user_is_offered_shared_participants_first(self):
+    def test_an_annotator_is_offered_shared_participants_and_the_admin_the_folders(self):
         (self.source / "P07").mkdir()
         (self.source / "Notes").mkdir()
-        self.assertEqual(share.candidates(self.source, self.share), ("source", ["P07"]))
+        self.assertEqual(share.candidates(self.source, self.share), ("shared", []))     # nothing shared yet
+        self.assertEqual(share.candidates(self.source, self.share, admin=True), ("source", ["P07"]))
         self.generate()
         share.pack(self.share, SUBJECT)
         self.assertEqual(share.candidates(self.source, self.share), ("shared", [SUBJECT]))

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Nothing to annotate yet{% endblock %}
+{% block content %}
+<p class="eyebrow">Not ready</p>
+<h1>Nothing is ready to annotate yet</h1>
+<p class="lead">
+  {% if subject %}The clips for {{ subject }} have not been shared yet.
+  {% else %}No clips have been shared yet.{% endif %}
+  Nothing has been changed on this computer.
+</p>
+
+<section>
+  <h2>What to do</h2>
+  <p class="note">
+    The study team prepares the clips and shares them. Please wait until they
+    tell you the clips are ready, then start the app again or press the button below.
+  </p>
+</section>
+
+<p class="actions"><a class="button" href="{{ url_for('home') }}">Check again</a></p>
+{% endblock %}

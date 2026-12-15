@@ -55,15 +55,18 @@ the study folder:
 
 ### What the app does on start
 
-It checks in this order:
+For an annotator it checks in this order:
 
 1. **No setup yet?** Ask where the study folder is (below).
 2. **Are the clips on this computer?** Go to the annotator: the rater's
    name, then labelling.
 3. **If not, is there a zip for the participant on the RDM?** Download and
    unpack it, with a progress bar, then go to the annotator.
-4. **If neither**, carry on with the usual flow: read the videos, show the
-   data summary, and generate the clips.
+4. **If neither**, say that nothing is ready to annotate yet.
+
+For the admin: no setup yet, ask for the study folder and the participant;
+no clips, the data summary, which offers to generate them; otherwise the
+clips page, which offers to upload them.
 
 If the study folder cannot be reached (VPN off, drive not mapped), the app
 says so and asks the person to connect and reload. It never guesses.
@@ -77,8 +80,9 @@ One page, in place of typing into `local.toml`:
   the RDM address, which is never written in a committed file.
 - **Participant.** If the shared folder holds clips for exactly one
   participant, the app takes that one. If it holds several, the person
-  picks from them. If it holds none, the person picks from the participant
-  folders found in the study folder (this is the person who will generate).
+  picks from them. If it holds none, an annotator is told nothing is ready
+  and nothing is saved. The admin always picks from the participant folders
+  found in the study folder.
 
 ### Uploading clips
 
@@ -176,6 +180,16 @@ uploaded stay safe on the rater's computer.
 - The late timestamps, and lining clips up with the sensor data, are
   parked (see `CLAUDE.md`).
 ## 1. User flow
+
+**Roles (built 2026-12-15, step 1 of section 11).** The pages below are now
+split between two roles (`parkour/roles.py`, the `only` guard in `app.py`).
+The admin has the setup with a choice of participant, the data summary,
+generating and uploading clips. An annotator has the setup without that
+choice, fetching clips, sign-in, annotation and the annotation summary. A
+page of the other role sends the person to the home page. An annotator for
+whom no clips are shared sees "Nothing is ready to annotate yet"
+(`templates/not_ready.html`) and nothing is saved. Where the text below
+says "the rater" for reading videos or generating, read "the admin".
 
 ### One-time setup
 
@@ -421,8 +435,8 @@ Addresses of pages: `/` home, `/setup`, `/fetch` (download clips),
 `/done/outcome`, `/clips/<code>/<clip>.mp4`, and `/dev/stamp` in developer
 mode only.
 
-**Title bar.** Three links only: *Data summary*, *Annotation summary* and
-*Docs*. There are no links for the steps of normal use (generating clips,
+**Title bar.** Two links for each role: the admin sees *Data summary* and
+*Docs*, an annotator sees *Annotation summary* and *Docs*. There are no links for the steps of normal use (generating clips,
 annotating). Those are reached through the app itself: the home page opens
 the page that matches the state of the clips (section 1), and pages offer
 the next step as a button when it is available.
@@ -558,8 +572,8 @@ start_time, end_time, task`.
   Clips are cut in time order, so the split moves about before it settles on
   the mark. On a narrow screen the small bar drops below the text.
 - When every clip is cut, the page reloads once and then shows two more
-  things. An "Annotate clips" button, which goes on to the rest of the
-  workflow (the rater's name the first time, then labelling). And a list of
+  things. An "Upload to RDM" button while the clips are only on this
+  computer (the page is the admin's, so it has no button to annotate). And a list of
   all the clips in several columns, each with its clip number and the time
   its first frame was recorded, in time order, so it can be seen that no
   clip was generated twice. Above the list the page states the check made on
@@ -813,7 +827,7 @@ in the code.
 | J | Storage | CSV only. No database. |
 | K | Participant data and GitHub | Never committed, and that includes subject names and the RDM path. `data/`, `data4annotation/`, `private/`, `local.toml` and the downloaded runtime are ignored by git. |
 | Q | Page order | One-time setup: data source, source folder (if source videos), subject. Then, on every start, the page that matches the state of the clips. The rater's name is not part of setup: annotation only becomes relevant once the clips exist, so the name is asked then, once. See section 1. |
-| AB | What the title bar links to | Data summary, Annotation summary and Docs only. Generating and annotating have no link; the app opens them when they are available. Everything that explains the method or its problems is a docs page. See section 3a. |
+| AB | What the title bar links to | Data summary (admin), Annotation summary (annotators) and Docs only. Generating and annotating have no link; the app opens them when they are available. Everything that explains the method or its problems is a docs page. See section 3a. |
 | R | Where the setup values are kept | All in `local.toml`, written by the app once. No separate rater file. Changed by hand; no reset link for now. |
 | T | Raters with ready-made clips and no RDM access | Handled by the first setup question. The clips route asks for no path and goes straight to annotation. |
 | U | Interrupted generation | Resumes automatically from the first missing clip, reusing the saved window list. |
@@ -827,7 +841,7 @@ in the code.
 | AD | Mix of task and unlabelled clips | 70% of clips from task video and 30% from unlabelled video, for now (`task_share` in `study.toml`). The two kinds are sampled separately. |
 | L | Guarding against design changes | Settings in `study.toml`; sampling strategies swappable by name; `dataset.py` is the only module that knows the folder layout; each generated set saves a copy of the settings and seed it was made with. |
 
-| AE | Who does what | Two roles. An admin checks the data and makes and shares the clips. Annotators only annotate. See section 11. Agreed 2026-12-15, not built. |
+| AE | Who does what | Two roles. An admin checks the data and makes and shares the clips. Annotators only annotate. See section 11. Agreed and built 2026-12-15. |
 | AF | The data check | Always all participants, under one set of rules, started from one button. Never one participant alone. See section 11. Agreed 2026-12-15, not built. |
 
 ### Still open
@@ -835,10 +849,10 @@ in the code.
 - What "clean-up" of the data covers, between the check and generating
   clips. Left out for now.
 
-## 11. Roles and the data check (agreed 2026-12-15, not built)
+## 11. Roles and the data check (agreed 2026-12-15; roles built, the rest not)
 
-This changes the user flow in section 1. Until it is built, sections 1 to 9
-describe what the app does.
+This changes the user flow in section 1. Step 1 below (the roles) is built.
+For the rest, sections 1 to 9 still describe what the app does.
 
 ### Two roles
 
@@ -943,7 +957,9 @@ Pictures (reads the `.avi`, the slowest part):
 ### Order of building
 
 1. Roles: `admin.bat`, the setting, annotators kept out of the data summary
-   and generating.
+   and generating, the admin kept out of annotation (done; tests in
+   `tests/test_roles.py`). The admin still works on the one participant in
+   `local.toml` until step 2.
 2. Admin home: the table of participants.
 3. The check: the button and its questions, the dated folder, the live log,
    continue or new, the saved rules, reuse of files read.

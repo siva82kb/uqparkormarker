@@ -1,6 +1,6 @@
 """The whole journey through the pages, with a folder standing in for the RDM.
 
-One computer generates clips and uploads them. A second computer is set up
+The admin's computer generates clips and uploads them. A second computer is set up
 from nothing, fetches the clips, signs in, labels them and has its ratings
 uploaded. No participant data is used; clips are small stand-in files.
 """
@@ -94,8 +94,9 @@ class Journey(unittest.TestCase):
         self.fail("labelling did not finish")
 
     def test_generate_upload_then_fetch_label_and_share_ratings(self):
-        # ---- First computer: set up, generate, upload ----
+        # ---- The admin's computer: set up, generate, upload ----
         self.on("generator")
+        config.set_local("role", "admin")           # what admin.bat does
         response, _ = self.get("/")
         self.assertTrue(self.goes_to(response).endswith("/setup"))
         _, page = self.get("/setup")
@@ -103,17 +104,18 @@ class Journey(unittest.TestCase):
 
         response = self.client.post("/setup", data={"folder": str(self.base / "nowhere")})
         self.assertIn("cannot be opened", response.get_data(as_text=True))
-        self.assertIsNone(config.load_local())
+        self.assertEqual(config.load_local(), {"role": "admin"})    # nothing was saved
 
         response = self.client.post("/setup", data={"folder": str(self.source)})
         page = response.get_data(as_text=True)
-        self.assertIn("No clips have been shared yet", page)        # so: who will you generate for?
+        self.assertIn("Which participant will you work on?", page)
         self.assertIn(f'value="{SUBJECT}"', page)
         self.assertNotIn("Consent", page)                           # not a participant folder
         response = self.client.post("/setup", data={"folder": str(self.source), "subject": SUBJECT})
-        self.assertEqual(config.load_local(), {"source_dir": str(self.source), "subject": SUBJECT})
+        self.assertEqual(config.load_local(),
+                         {"role": "admin", "source_dir": str(self.source), "subject": SUBJECT})
 
-        response, _ = self.get("/")                 # no clips here, none shared: the usual flow
+        response, _ = self.get("/")                 # no clips yet: the admin starts at the data summary
         self.assertTrue(self.goes_to(response).endswith("/summary"))
 
         self.stand_in_clips()                       # generation itself is tested elsewhere

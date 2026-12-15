@@ -2,13 +2,14 @@
 
 import os
 import sys
+from functools import wraps
 from pathlib import Path
 
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
 from parkour import (annotations, clipset, config, dataset, devreload, docs, extract, fmt,
-                     instance, loader, share, shared_ratings, summary, timing_report, transfer)
+                     instance, loader, roles, share, shared_ratings, summary, timing_report, transfer)
 
 app = Flask(__name__)
 app.add_template_filter(fmt.duration, "duration")
@@ -21,7 +22,21 @@ app.add_template_filter(fmt.clip_number, "clip_number")
 def _who():
     """Every page can show who is signed in and which subject is open."""
     local = config.load_local() or {}
-    return {"rater": local.get("rater"), "open_subject": local.get("subject")}
+    return {"rater": local.get("rater"), "open_subject": local.get("subject"),
+            "is_admin": roles.is_admin(local)}
+
+
+def only(role: str):
+    """Keep a page for one role (see parkour/roles.py). Anyone else is sent
+    to the home page, which opens what their own role may do."""
+    def guard(view):
+        @wraps(view)
+        def guarded(*args, **kwargs):
+            if roles.of(config.load_local()) != role:
+                return redirect(url_for("home"))
+            return view(*args, **kwargs)
+        return guarded
+    return guard
 
 
 @app.context_processor
@@ -71,40 +86,48 @@ def _is_set_up(local: dict | None) -> bool:
 
 @app.route("/")
 def home():
-    """Open on the page that matches the state of the clips.
+    """Open on the page that matches the person's role and the state of the clips.
 
-    Clips on this computer come first. If there are none, shared clips on the
-    RDM are fetched. If there are none there either, the videos are read and
-    clips are generated here.
+    The admin goes to the data summary, or to the clips once any are made.
+    An annotator goes to the clips on this computer; if there are none, the
+    shared clips on the RDM are fetched; if there are none there either,
+    nothing is ready and the app says so.
     """
     local = config.load_local()
     if not _is_set_up(local):
         return redirect(url_for("setup_page"))
     subject = local["subject"]
     state = clipset.state(subject)
-    if state == "partial":
-        return redirect(url_for("generate_page"))
+    if roles.is_admin(local):
+        return redirect(url_for("summary_page" if state == "none" else "generate_page"))
     if state == "complete":
         # The rater's name is asked only now, when labelling is about to
         # start; nothing before this needs it.
         return redirect(url_for("annotate_page" if local.get("rater") else "signin_page"))
+    if state == "partial":
+        return render_template("not_ready.html", subject=subject)
     try:
         on_rdm = share.shared_id(share.root(local, config.load_study()), subject)
     except share.Unreachable:
         return render_template("unreachable.html", folder=local["source_dir"])
-    return redirect(url_for("fetch_page" if on_rdm else "summary_page"))
+    if not on_rdm:
+        return render_template("not_ready.html", subject=subject)
+    return redirect(url_for("fetch_page"))
 
 
 @app.route("/setup", methods=["GET", "POST"])
 def setup_page():
     """First start: ask where the study folder is, and settle the participant.
 
-    The participant is taken from the shared clips on the RDM if there are
-    any (by itself if there is only one), else chosen from the participant
+    An annotator is offered the participants whose clips are shared on the
+    RDM (taken by itself if there is only one); if none is shared, nothing
+    is ready and nothing is saved. The admin chooses from the participant
     folders in the study folder.
     """
-    if _is_set_up(config.load_local()):
+    local = config.load_local()
+    if _is_set_up(local):
         return redirect(url_for("home"))
+    admin = roles.is_admin(local)
     typed = request.form.get("folder", "").strip().strip('"')
     chosen = request.form.get("subject", "")
     values = dict(typed=typed, problem=None, kind=None, names=[])
@@ -113,10 +136,12 @@ def setup_page():
         try:
             if not share.reachable(source):
                 raise share.Unreachable
-            kind, names = share.candidates(source, source / config.load_study()["share"]["folder"])
+            kind, names = share.candidates(source, source / config.load_study()["share"]["folder"], admin)
         except share.Unreachable:
             values["problem"] = "unreachable"
             return render_template("setup.html", **values)
+        if kind == "shared" and not names:          # an annotator, and nothing is shared yet
+            return render_template("not_ready.html", subject=None)
         if len(names) == 1 and kind == "shared":
             chosen = names[0]
         if chosen in names and (kind == "shared" or dataset.has_videos(source, chosen)):
@@ -132,6 +157,7 @@ def setup_page():
 
 
 @app.route("/fetch", methods=["GET", "POST"])
+@only(roles.ANNOTATOR)
 def fetch_page():
     """Download the participant's shared clips from the RDM, with progress.
     POST tries again after a failure."""
@@ -152,6 +178,7 @@ def fetch_page():
 
 
 @app.route("/upload", methods=["GET", "POST"])
+@only(roles.ADMIN)
 def upload_page():
     """POST puts this computer's clips on the RDM as a zip. GET shows how far
     it has got."""
@@ -178,6 +205,7 @@ def transfer_status(kind: str):
 
 
 @app.route("/signin", methods=["GET", "POST"])
+@only(roles.ANNOTATOR)
 def signin_page():
     """Ask the rater's name once, when the clips are ready, and keep it in
     local.toml."""
@@ -217,6 +245,7 @@ def signin_check():
 
 
 @app.route("/summary")
+@only(roles.ADMIN)
 def summary_page():
     """The data summary, or a progress page while the videos are being read."""
     if (setup := _setup()) is None:
@@ -236,6 +265,7 @@ def summary_page():
 
 
 @app.route("/summary/reread", methods=["POST"])
+@only(roles.ADMIN)
 def summary_reread():
     """Throw away the saved read of the videos; the summary then reads again."""
     if (setup := _setup()) is not None:
@@ -249,6 +279,7 @@ def summary_status():
 
 
 @app.route("/generate", methods=["GET", "POST"])
+@only(roles.ADMIN)
 def generate_page():
     """POST starts cutting clips. GET shows progress, resuming if interrupted."""
     if (setup := _setup()) is None:
@@ -319,6 +350,7 @@ def _annotation():
 
 @app.route("/annotate")
 @app.route("/annotate/<int:position>")
+@only(roles.ANNOTATOR)
 def annotate_page(position: int | None = None):
     """Show a clip, with a set of labels for each arm.
 
@@ -361,6 +393,7 @@ def annotate_page(position: int | None = None):
 
 
 @app.route("/annotate/confirm", methods=["POST"])
+@only(roles.ANNOTATOR)
 def annotate_confirm():
     """The rater has pressed Next: record the clip's two labels in its row,
     then show the next clip. If the labels are the ones already there,
@@ -408,6 +441,7 @@ def clip_file(clip_set: str, segment_id: str):
 
 
 @app.route("/done")
+@only(roles.ANNOTATOR)
 def done_page():
     """Every clip has a label: show the counts and where the file is."""
     found, elsewhere = _annotation()
@@ -453,6 +487,7 @@ def done_outcome():
 # ---- Annotation summary: how far the rater has got ----
 
 @app.route("/annotations")
+@only(roles.ANNOTATOR)
 def annotation_summary():
     """Progress and label counts. Offers annotation only when it is available."""
     local = config.load_local()

@@ -15,7 +15,13 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
 - The app never deletes clips or labels. Only `reset.py`, run by hand,
   clears a subject, and it moves annotation files to
   `data4annotation/_archive/` instead of deleting them.
-- The title bar links only to Data summary, Annotation summary and Docs.
+- Two roles (`parkour/roles.py`): the admin prepares the data and never
+  annotates; annotators only fetch clips, annotate and upload. The role is
+  `role = "admin"` in `local.toml`, written by `admin.bat`. Every route for
+  one role carries `@only(...)` in `app.py`; a new page must be given to
+  one role or deliberately left open to both (Docs, status addresses).
+- The title bar links only to Data summary (admin), Annotation summary
+  (annotators) and Docs.
   Steps of normal use (generating, annotating) get no link there; pages
   offer them as buttons when they are available. Anything that explains
   the method or its problems is a docs page, listed in `parkour/docs.py`.
@@ -156,7 +162,7 @@ the sync to the sensors remain to be done.
   have as many changed pixels, so they are different pictures. There the
   frames were waiting and the stamps are late. Do not state this for other
   videos or participants until the data check has looked at them.
-- **Roles and the data check (agreed 2026-12-15, not built).** `PLAN.md`
+- **Roles and the data check (agreed 2026-12-15; roles built, check not).** `PLAN.md`
   section 11. An admin checks the data, then makes and shares clips;
   annotators only annotate. A check is always all participants under one
   set of rules, from one Check button, kept in a dated folder under

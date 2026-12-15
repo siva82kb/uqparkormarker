@@ -26,9 +26,20 @@ in the app itself, under **Docs**. That is the only copy.
 - Access to the source videos: the study's RDM storage mapped as a drive
   (connect to the UQ VPN first if you are off campus), or a local copy.
 
+## Two kinds of user
+
+- **Annotators** label clips. They start the app with `run.bat`. They can
+  fetch the shared clips, label them and upload their labels, and nothing
+  else.
+- **The admin** (the study team) prepares the data: reads the videos, checks
+  them, generates the clips and shares them on the RDM. The admin starts the
+  app with `admin.bat` and does not label. `admin.bat` adds the line
+  `role = "admin"` to `local.toml` and then does what `run.bat` does. Delete
+  that line to make the computer an annotator's again.
+
 ## Starting the app
 
-**Double-click `run.bat`.**
+**Double-click `run.bat`** (the admin: `admin.bat`).
 
 - The first time, it downloads what the app needs into a folder named
   `.runtime` next to it: a small tool called uv, then Python and the
@@ -54,13 +65,17 @@ Connect to the VPN if you are off campus, make sure the RDM is open as a
 drive, and paste the path of the study folder. The app remembers it in a file
 named `local.toml`, next to `app.py`.
 
-What happens next depends on what the app finds:
+What happens next, for an annotator:
 
 - **Clips are already on this computer:** it goes to labelling.
 - **Clips for the participant are on the RDM:** it copies them to this
   computer, showing progress, and then goes to labelling.
-- **Neither:** it reads the videos, shows the data summary, and offers to
-  generate the clips.
+- **Neither:** it says that nothing is ready to annotate yet. Wait until
+  the study team says the clips are shared.
+
+For the admin, the app asks which participant to work on, reads the videos,
+shows the data summary and offers to generate the clips. Once clips exist it
+opens on the clips page, which has the "Upload to RDM" button.
 
 If the study folder cannot be reached, the app says so and waits for you to
 connect. It changes nothing.
@@ -72,6 +87,8 @@ drawn and saved; remove the line to cut the rest. Clips cannot be uploaded to
 the RDM while this setting is on.
 
 ## What the app does today
+
+Steps 1 to 3 are the admin's. Steps 4 and 5 are the annotator's.
 
 1. **Reads the videos, once.** The first time a participant is opened, a
    progress bar shows while the frame timestamps of every video are read.
@@ -90,8 +107,7 @@ the RDM while this setting is on.
    from task video are set in `study.toml` (`n_segments`, `window_seconds`,
    `task_share`); the number is kept low while the app is being tested.
    When all clips are cut, the page lists every clip
-   with its start time, says that no two clips share a frame, and shows an
-   "Annotate clips" button to go on to labelling.
+   with its start time and says that no two clips share a frame.
 
    Not every window can be chosen. The recorder sometimes stamped frames
    late, which shows in the timestamps as a pause followed by repeated
@@ -168,12 +184,12 @@ each arm, and where your file is.
 
 ## Finding your way around
 
-The title bar has three links.
+The title bar has two links: the summary for your role, and Docs.
 
-- **Data summary**: what was recorded for the participant.
-- **Annotation summary**: how many clips you have labelled, the count of
+- **Data summary** (admin only): what was recorded for the participant.
+- **Annotation summary** (annotators only): how many clips you have labelled, the count of
   each label for each arm, and where your file is. The button to start or continue
-  annotating appears here once every clip has been generated.
+  annotating appears here once the clips are on this computer.
 - **Docs**: how the method works and what to watch for. A contents page
   lists the pages in reading order: how clips are made, four pages on the
   late timestamps (the problem, what this participant's timestamps show, the

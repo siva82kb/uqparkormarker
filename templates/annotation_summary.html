@@ -7,8 +7,8 @@
 
 <div class="hero-row">
   <p class="lead">
-    {% if not total %}No clips have been generated for this participant yet.
-    {% elif not ready %}The clips are still being generated. Annotation opens when all {{ total }} are ready.
+    {% if not total %}No clips are on this computer for this participant yet.
+    {% elif not ready %}The clips on this computer are not complete, so annotation is not open. Please tell the study team.
     {% elif labelled == total %}All {{ total }} clips are labelled.
     {% elif labelled %}{{ labelled }} of {{ total }} clips are labelled.
     {% else %}{{ total }} clips are ready. None is labelled yet.{% endif %}
@@ -17,10 +17,6 @@
   <a class="button" href="{{ url_for('annotate_page') }}">{{ 'Continue annotating' if labelled else 'Start annotating' }}</a>
   {% elif ready %}
   <a class="button button-quiet" href="{{ url_for('annotate_page', position=total - 1) }}">Look back through the clips</a>
-  {% elif not total %}
-  <a class="button button-quiet" href="{{ url_for('summary_page') }}">Go to the data summary</a>
-  {% else %}
-  <a class="button button-quiet" href="{{ url_for('generate_page') }}">See progress</a>
   {% endif %}
 </div>
 
