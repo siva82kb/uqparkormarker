@@ -154,15 +154,10 @@ def standing(share: Path, subject: str, limited: bool = False) -> str:
     return "shared" if on_rdm == clipset.set_id(subject) else "other"
 
 
-def candidates(source: Path, share: Path, admin: bool = False) -> tuple[str, list[str]]:
-    """The participants a new user can be set up with, and where they come
-    from. An annotator gets ("shared", names): the participants with shared
-    clips on the RDM, which may be none. The admin gets ("source", names):
-    the participant folders in the study folder."""
-    from . import dataset           # here, to keep this module free of video reading
-
-    if admin:
-        return "source", within(30, dataset.subject_names, source)
+def candidates(source: Path, share: Path) -> tuple[str, list[str]]:
+    """The participants an annotator can be set up with: ("shared", names),
+    those with shared clips on the RDM, which may be none. (The admin is
+    not asked at setup; see parkour/participants.py.)"""
     return "shared", shared_subjects(share)
 
 

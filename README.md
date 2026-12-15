@@ -73,9 +73,15 @@ What happens next, for an annotator:
 - **Neither:** it says that nothing is ready to annotate yet. Wait until
   the study team says the clips are shared.
 
-For the admin, the app asks which participant to work on, reads the videos,
-shows the data summary and offers to generate the clips. Once clips exist it
-opens on the clips page, which has the "Upload to RDM" button.
+For the admin, the app opens on **Participants**: a table with one row for
+each participant folder in the study folder. It shows whether the videos can
+be read, whether they have been read on this computer, the clips on this
+computer, whether clips are shared on the RDM, and who has uploaded ratings.
+"Open" on a row makes that participant the one being worked on and goes to
+its data summary, or to its clips once they exist. Building the table means
+asking the RDM about every participant, which can take a minute, so the
+answer is saved; "Look again" asks afresh. Clicking the app's name in the
+title bar comes back to this table.
 
 If the study folder cannot be reached, the app says so and waits for you to
 connect. It changes nothing.

@@ -3,7 +3,7 @@
 {% block page_class %}page-wide{% endblock %}
 {% block content %}
 {% set s = summary %}
-<p class="eyebrow">Data summary</p>
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · Data summary</p>
 <h1>{{ subject }}</h1>
 
 {% if not s.start %}

@@ -107,16 +107,15 @@ class Journey(unittest.TestCase):
         self.assertEqual(config.load_local(), {"role": "admin"})    # nothing was saved
 
         response = self.client.post("/setup", data={"folder": str(self.source)})
-        page = response.get_data(as_text=True)
-        self.assertIn("Which participant will you work on?", page)
+        self.assertEqual(config.load_local(), {"role": "admin", "source_dir": str(self.source)})
+        response, _ = self.get("/")                 # the admin's home: the table of participants
+        self.assertTrue(self.goes_to(response).endswith("/participants"))
+        _, page = self.get("/participants")
         self.assertIn(f'value="{SUBJECT}"', page)
         self.assertNotIn("Consent", page)                           # not a participant folder
-        response = self.client.post("/setup", data={"folder": str(self.source), "subject": SUBJECT})
-        self.assertEqual(config.load_local(),
-                         {"role": "admin", "source_dir": str(self.source), "subject": SUBJECT})
-
-        response, _ = self.get("/")                 # no clips yet: the admin starts at the data summary
-        self.assertTrue(self.goes_to(response).endswith("/summary"))
+        response = self.client.post("/participants/open", data={"subject": SUBJECT})
+        self.assertEqual(config.load_local()["subject"], SUBJECT)
+        self.assertTrue(self.goes_to(response).endswith("/summary"))    # no clips yet: the data summary
 
         self.stand_in_clips()                       # generation itself is tested elsewhere
         _, page = self.get("/generate")

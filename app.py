@@ -9,7 +9,7 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
 from parkour import (annotations, clipset, config, dataset, devreload, docs, extract, fmt,
-                     instance, loader, roles, share, shared_ratings, summary, timing_report, transfer)
+                     instance, loader, participants, roles, share, shared_ratings, summary, timing_report, transfer)
 
 app = Flask(__name__)
 app.add_template_filter(fmt.duration, "duration")
@@ -88,18 +88,17 @@ def _is_set_up(local: dict | None) -> bool:
 def home():
     """Open on the page that matches the person's role and the state of the clips.
 
-    The admin goes to the data summary, or to the clips once any are made.
-    An annotator goes to the clips on this computer; if there are none, the
+    The admin goes to the table of participants. An annotator goes to the clips on this computer; if there are none, the
     shared clips on the RDM are fetched; if there are none there either,
     nothing is ready and the app says so.
     """
     local = config.load_local()
+    if roles.is_admin(local):       # the admin needs the study folder only
+        return redirect(url_for("participants_page" if local.get("source_dir") else "setup_page"))
     if not _is_set_up(local):
         return redirect(url_for("setup_page"))
     subject = local["subject"]
     state = clipset.state(subject)
-    if roles.is_admin(local):
-        return redirect(url_for("summary_page" if state == "none" else "generate_page"))
     if state == "complete":
         # The rater's name is asked only now, when labelling is about to
         # start; nothing before this needs it.
@@ -121,13 +120,13 @@ def setup_page():
 
     An annotator is offered the participants whose clips are shared on the
     RDM (taken by itself if there is only one); if none is shared, nothing
-    is ready and nothing is saved. The admin chooses from the participant
-    folders in the study folder.
+    is ready and nothing is saved. The admin is asked for the study folder
+    only, and chooses a participant later, from the table of participants.
     """
     local = config.load_local()
-    if _is_set_up(local):
-        return redirect(url_for("home"))
     admin = roles.is_admin(local)
+    if _is_set_up(local) or (admin and local.get("source_dir")):
+        return redirect(url_for("home"))
     typed = request.form.get("folder", "").strip().strip('"')
     chosen = request.form.get("subject", "")
     values = dict(typed=typed, problem=None, kind=None, names=[])
@@ -136,7 +135,10 @@ def setup_page():
         try:
             if not share.reachable(source):
                 raise share.Unreachable
-            kind, names = share.candidates(source, source / config.load_study()["share"]["folder"], admin)
+            if admin:
+                config.set_local("source_dir", str(source))
+                return redirect(url_for("home"))
+            kind, names = share.candidates(source, source / config.load_study()["share"]["folder"])
         except share.Unreachable:
             values["problem"] = "unreachable"
             return render_template("setup.html", **values)
@@ -154,6 +156,51 @@ def setup_page():
     elif request.method == "POST":
         values["problem"] = "empty"
     return render_template("setup.html", **values)
+
+
+# ---- The admin's home: every participant and where it stands ----
+
+@app.route("/participants", methods=["GET", "POST"])
+@only(roles.ADMIN)
+def participants_page():
+    """One row for each participant in the study folder. What the RDM said
+    is saved and reused; POST ("Look again") asks it afresh."""
+    local = config.load_local()
+    if not local.get("source_dir"):
+        return redirect(url_for("setup_page"))
+    try:
+        rows, asked_at = participants.overview(
+            Path(local["source_dir"]), share.root(local, config.load_study()),
+            fresh=request.method == "POST")
+    except share.Unreachable:
+        return render_template("unreachable.html", folder=local["source_dir"])
+    if request.method == "POST":
+        return redirect(url_for("participants_page"))       # so a reload does not ask again
+    return render_template("participants.html", rows=rows, asked_at=asked_at,
+                           current=local.get("subject"), busy=instance.busy(),
+                           refused=request.args.get("refused"))
+
+
+@app.route("/participants/open", methods=["POST"])
+@only(roles.ADMIN)
+def participants_open():
+    """Make a participant the one the admin is working on, and open it. Not
+    while slow work is under way for another participant."""
+    local = config.load_local()
+    name = request.form.get("subject", "")
+    if not local.get("source_dir"):
+        return redirect(url_for("setup_page"))
+    if name != local.get("subject"):
+        if instance.busy():
+            return redirect(url_for("participants_page", refused=name))
+        try:
+            row = participants.find(Path(local["source_dir"]), share.root(local, config.load_study()), name)
+        except share.Unreachable:
+            return render_template("unreachable.html", folder=local["source_dir"])
+        if row is None or not row.usable:
+            abort(400)
+        config.set_local("subject", name)
+    return redirect(url_for("summary_page" if clipset.state(name) == "none" else "generate_page"))
 
 
 @app.route("/fetch", methods=["GET", "POST"])
@@ -189,7 +236,10 @@ def upload_page():
     if request.method == "POST":
         folder = share.root(local, study)
         if share.standing(folder, subject, bool(local.get("clip_limit"))) == "upload":
-            transfer.start("upload", subject, lambda report: share.pack(folder, subject, report))
+            def upload(report):
+                share.pack(folder, subject, report)
+                participants.note_shared(subject)       # the admin's table shows it at once
+            transfer.start("upload", subject, upload)
         return redirect(url_for("upload_page"))
     progress = transfer.snapshot("upload", subject)
     if progress["state"] == "idle":
@@ -322,7 +372,7 @@ def generate_page():
 @app.route("/generate/status")
 def generate_status():
     local = config.load_local()
-    return jsonify(extract.snapshot(local["subject"]) if local else {})
+    return jsonify(extract.snapshot(local["subject"]) if local and local.get("subject") else {})
 
 
 # ---- Annotation: one clip at a time, in the rater's own order ----

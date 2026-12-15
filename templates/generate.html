@@ -4,7 +4,7 @@
 {% block content %}
 {% set sampling = study.sampling %}
 {% set finished = clips | length > 0 %}
-<p class="eyebrow">{% if finished %}Clips ready{% else %}Generating clips{% endif %}</p>
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · {% if finished %}Clips ready{% else %}Generating clips{% endif %}</p>
 <h1>{{ subject }}</h1>
 <div class="hero-row">
   <p class="lead">

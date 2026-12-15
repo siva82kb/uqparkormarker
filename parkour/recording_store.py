@@ -25,6 +25,13 @@ def path(subject_dir: Path) -> Path:
     return config.CLIPS_ROOT / Path(subject_dir).name / FILE
 
 
+def saved_at(subject_dir: Path) -> datetime | None:
+    """When the saved reading was written, or None if there is none. Looks
+    at the file only; it does not open it."""
+    file = path(subject_dir)
+    return datetime.fromtimestamp(file.stat().st_mtime) if file.exists() else None
+
+
 def save(subject_dir: Path, recording: Recording) -> None:
     """Write the recording under a temporary name, then rename it, so a file
     with the final name is always complete."""

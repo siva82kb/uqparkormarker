@@ -64,9 +64,10 @@ For an annotator it checks in this order:
    unpack it, with a progress bar, then go to the annotator.
 4. **If neither**, say that nothing is ready to annotate yet.
 
-For the admin: no setup yet, ask for the study folder and the participant;
-no clips, the data summary, which offers to generate them; otherwise the
-clips page, which offers to upload them.
+For the admin: no setup yet, ask for the study folder; then always the
+table of participants (section 11). Opening a participant there goes to its
+data summary, which offers to generate clips, or to its clips page, which
+offers to upload them.
 
 If the study folder cannot be reached (VPN off, drive not mapped), the app
 says so and asks the person to connect and reload. It never guesses.
@@ -81,8 +82,7 @@ One page, in place of typing into `local.toml`:
 - **Participant.** If the shared folder holds clips for exactly one
   participant, the app takes that one. If it holds several, the person
   picks from them. If it holds none, an annotator is told nothing is ready
-  and nothing is saved. The admin always picks from the participant folders
-  found in the study folder.
+  and nothing is saved. The admin is not asked for a participant at setup.
 
 ### Uploading clips
 
@@ -183,8 +183,8 @@ uploaded stay safe on the rater's computer.
 
 **Roles (built 2026-12-15, step 1 of section 11).** The pages below are now
 split between two roles (`parkour/roles.py`, the `only` guard in `app.py`).
-The admin has the setup with a choice of participant, the data summary,
-generating and uploading clips. An annotator has the setup without that
+The admin has the table of participants (the admin's home page), the data
+summary, generating and uploading clips. An annotator has the setup without that
 choice, fetching clips, sign-in, annotation and the annotation summary. A
 page of the other role sends the person to the home page. An annotator for
 whom no clips are shared sees "Nothing is ready to annotate yet"
@@ -958,9 +958,19 @@ Pictures (reads the `.avi`, the slowest part):
 
 1. Roles: `admin.bat`, the setting, annotators kept out of the data summary
    and generating, the admin kept out of annotation (done; tests in
-   `tests/test_roles.py`). The admin still works on the one participant in
-   `local.toml` until step 2.
-2. Admin home: the table of participants.
+   `tests/test_roles.py`).
+2. Admin home: the table of participants (done; `parkour/participants.py`,
+   `/participants`, tests in `tests/test_participants.py`). One row for
+   each participant folder: whether its videos can be read (directly in
+   the video folder, in session subfolders, or none), when they were read
+   on this computer, the clips on this computer, whether clips are on the
+   RDM, and who has ratings there. "Open" sets `subject` in `local.toml`
+   and goes to the data summary or the clips; it is refused while slow
+   work is under way for another participant. The admin's setup asks for
+   the study folder only. Asking the RDM took 43 s for 16 participants
+   over the VPN, so the answer is saved in
+   `data4annotation/participants.json` with its time and asked again only
+   with "Look again". The table has no column for the check yet (step 3).
 3. The check: the button and its questions, the dated folder, the live log,
    continue or new, the saved rules, reuse of files read.
 4. The 16 checks, a report page for each participant and one summary across

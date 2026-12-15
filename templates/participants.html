@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Participants{% endblock %}
+{% block page_class %}page-wide{% endblock %}
+{% block content %}
+<p class="eyebrow">Admin</p>
+<h1>Participants</h1>
+<div class="hero-row">
+  <p class="lead">
+    Every participant folder in the study folder, and what has been done for
+    each so far. Open a participant to read its videos and make its clips.
+  </p>
+  {# Asking the RDM about every participant can take a minute, so the button says so (app.js). #}
+  <form method="post" action="{{ url_for('participants_page') }}">
+    <button class="button button-quiet" type="submit" data-busy="Looking at the study folder…">Look again</button>
+    <p class="busy-note" hidden>This can take a minute on a slow connection. Please wait.</p>
+  </form>
+</div>
+<p class="read-note">
+  The study folder was looked at on {{ asked_at.strftime('%d %B %Y').lstrip('0') }} at {{ asked_at.strftime('%H:%M') }}.
+  "Look again" asks it afresh.
+</p>
+
+{% if refused %}
+<p class="outcome outcome-note">
+  <strong>{{ refused }} was not opened</strong>, because the app is in the middle of
+  {{ busy or 'other work' }}{% if current %} for {{ current }}{% endif %}. Wait for that to finish, then try again.
+</p>
+{% endif %}
+
+{% if not rows %}
+<p class="note">
+  No participant folders were found. The study folder is the one that holds
+  folders named P01, P02 and so on.
+</p>
+{% else %}
+<section>
+  <div class="table-scroll">
+  <table class="participants">
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Videos</th>
+        <th>Read on this computer</th>
+        <th>Clips on this computer</th>
+        <th>Clips on the RDM</th>
+        <th>Ratings on the RDM</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr{% if row.name == current %} class="current"{% endif %}>
+        <td><strong>{{ row.name }}</strong>{% if row.name == current %} <span class="tag">Open</span>{% endif %}</td>
+        <td>
+          {% if row.usable %}Ready to read
+          {% elif row.layout == 'sessions' %}<span class="dim">In session subfolders: the app cannot read these yet</span>
+          {% else %}<span class="dim">No videos found</span>{% endif %}
+        </td>
+        <td>
+          {% if row.read_at %}{{ row.read_at.strftime('%d %b %Y').lstrip('0') }}, {{ row.read_at.strftime('%H:%M') }}
+          {% else %}<span class="dim">Not read</span>{% endif %}
+        </td>
+        <td>
+          {% if row.clips == 'complete' %}{{ row.clips_planned }} clips
+          {% elif row.clips == 'partial' %}{{ row.clips_cut }} of {{ row.clips_planned }} clips
+          {% else %}<span class="dim">None</span>{% endif %}
+        </td>
+        <td>{% if row.shared %}Shared{% else %}<span class="dim">Not shared</span>{% endif %}</td>
+        <td>
+          {% if row.raters %}{{ row.raters | length }} annotator{{ '' if row.raters | length == 1 else 's' }}:
+            {{ row.raters | join(', ') }}
+          {% else %}<span class="dim">None</span>{% endif %}
+        </td>
+        <td class="num">
+          {% if row.usable %}
+          <form method="post" action="{{ url_for('participants_open') }}">
+            <input type="hidden" name="subject" value="{{ row.name }}">
+            <button class="button button-quiet button-small" type="submit" data-busy="Opening…">Open</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="note">
+    "Read on this computer" and "Clips on this computer" are what is saved in
+    this copy of the app now. The other columns are what the study folder held
+    when it was last looked at.
+  </p>
+</section>
+{% endif %}
+{% endblock %}

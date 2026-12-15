@@ -92,6 +92,20 @@ def shared(share_folder: Path, subject: str) -> list[Shared]:
     return share.within(20, look)
 
 
+def raters_by_subject(share_folder: Path) -> dict[str, list[str]]:
+    """For each participant with ratings on the RDM, the names they are
+    under, in name order. One listing of the ratings folder."""
+    def look() -> dict[str, list[str]]:
+        share.need_study_folder(share_folder)
+        folder = share_folder / share.RATINGS
+        names: dict[str, set[str]] = {}
+        for name in (os.listdir(folder) if folder.is_dir() else []):
+            if match := _FILE.match(name):
+                names.setdefault(match["subject"], set()).add(match["name"])
+        return {subject: sorted(found) for subject, found in names.items()}
+    return share.within(20, look)
+
+
 def taken_names(share_folder: Path, subject: str) -> set[str]:
     """Rater names that already have ratings for this participant."""
     return {s.name for s in shared(share_folder, subject)}

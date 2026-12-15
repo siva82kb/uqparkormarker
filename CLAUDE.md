@@ -20,6 +20,11 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
   `role = "admin"` in `local.toml`, written by `admin.bat`. Every route for
   one role carries `@only(...)` in `app.py`; a new page must be given to
   one role or deliberately left open to both (Docs, status addresses).
+- The admin's home page is the table of participants
+  (`parkour/participants.py`). What the RDM said for it is saved in
+  `data4annotation/participants.json` and asked again only with "Look
+  again": asking takes most of a minute over the VPN. `subject` in
+  `local.toml` is the participant the admin has open, set by "Open".
 - The title bar links only to Data summary (admin), Annotation summary
   (annotators) and Docs.
   Steps of normal use (generating, annotating) get no link there; pages

@@ -83,6 +83,26 @@ def subject_names(source: Path) -> list[str]:
     return sorted(name for name in os.listdir(source) if SUBJECT.match(name))
 
 
+FLAT, SESSIONS, NO_VIDEOS = "videos", "sessions", "none"
+
+
+def layout(source: Path, subject: str) -> str:
+    """How a participant's Video folder is laid out: FLAT (videos directly in
+    it, which the app can read), SESSIONS (it has subfolders, which the app
+    cannot read yet) or NO_VIDEOS (no Video folder, or no videos in it).
+    One listing of the folder."""
+    video_dir = Path(source) / subject / VIDEO_DIR
+    if not video_dir.is_dir():
+        return NO_VIDEOS
+    has_video = False
+    with os.scandir(video_dir) as entries:
+        for entry in entries:
+            if entry.is_dir():
+                return SESSIONS
+            has_video = has_video or entry.name.lower().endswith(".avi")
+    return FLAT if has_video else NO_VIDEOS
+
+
 def has_videos(source: Path, subject: str) -> bool:
     """Does this participant have videos directly in a Video folder?"""
     return _has_flat_videos(Path(source) / subject / VIDEO_DIR)

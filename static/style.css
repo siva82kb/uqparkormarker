@@ -917,3 +917,10 @@ td.wrap, th.wrap { white-space: normal; }
   .figures { grid-template-columns: 1fr; }
   .figure + .figure { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* ---- Participants: the admin's table of where each participant stands ---- */
+
+.participants td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
+.participants tr.current { background: var(--accent-soft); }
+.participants form { margin: 0; }
+.button-small { padding: 4px 14px; font-size: 0.8rem; }

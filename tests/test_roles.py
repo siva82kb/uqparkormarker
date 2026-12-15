@@ -14,7 +14,7 @@ from parkour.sampling import Segment
 
 STUDY = config.load_study()
 SUBJECT = "P99"
-ADMIN_PAGES = ("/summary", "/generate", "/upload")
+ADMIN_PAGES = ("/participants", "/summary", "/generate", "/upload")
 ANNOTATOR_PAGES = ("/fetch", "/signin", "/annotate", "/annotate/0", "/done", "/annotations")
 
 
@@ -69,7 +69,7 @@ class Roles(unittest.TestCase):
         self.clips()
         for address in ADMIN_PAGES:
             self.assertTrue(self.sent_home(self.get(address)[0]), address)
-        for address in ("/summary/reread", "/generate", "/upload"):     # the buttons, pressed anyway
+        for address in ("/participants/open", "/summary/reread", "/generate", "/upload"):   # the buttons, pressed anyway
             response = self.client.post(address)
             self.assertTrue(self.sent_home(response), address)
         self.assertFalse(share.zip_path(self.share, SUBJECT).exists())  # nothing was uploaded
@@ -105,11 +105,10 @@ class Roles(unittest.TestCase):
         self.assertIn("Nothing is ready to annotate yet", page)
         self.assertIn(SUBJECT, page)
 
-    def test_the_admin_starts_at_the_data_summary_then_the_clips(self):
+    def test_the_admin_starts_at_the_participants_and_the_clips_page_has_no_annotating(self):
         self.set_up(admin=True)
-        self.assertTrue(self.get("/")[0].headers["Location"].endswith("/summary"))
+        self.assertTrue(self.get("/")[0].headers["Location"].endswith("/participants"))
         self.clips()
-        self.assertTrue(self.get("/")[0].headers["Location"].endswith("/generate"))
         _, page = self.get("/generate")
         self.assertIn("Upload to RDM", page)
         self.assertNotIn("Annotate clips", page)
