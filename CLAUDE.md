@@ -280,6 +280,15 @@ the sync to the sensors remain to be done.
   The missing-frames picture has a second panel under it: the frame rate by
   the timestamps over a window of one second's frames
   (`slide_figures.running_rate`).
+  Two more slides sum up every participant the cycle's check has read
+  (`parkour/overall_figures.py`): repeated timestamps in each minute of
+  video, and the frame rate over each second. Each has a histogram of all
+  together, a thin curve for each participant and a thick curve for all (kernel
+  density estimates, written in the standard library), and says under it
+  which participants, cycle and check it is from. These two go into the page
+  itself (`presentation/_overall_*.md`, raw HTML), not in as images, so
+  that pointing at a curve or a name highlights it and shows its numbers;
+  the rules for that are a `<style>` inside the picture, with no script.
   Whether the
   generated files, which hold one participant's numbers, may be committed
   is not decided: ask before committing them.

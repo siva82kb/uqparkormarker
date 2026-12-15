@@ -25,7 +25,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from parkour import config, loader, recording_store, slides, video_report
+from parkour import check, config, loader, recording_store, slides, video_report
 from parkour import cycle_paths as paths
 
 FOLDER = config.ROOT / "presentation"
@@ -33,6 +33,13 @@ SOURCE = "data-problems.qmd"
 RENDERED = FOLDER / "_output" / "data-problems.html"
 PUBLISHED = config.ROOT / "static" / "slides" / "data-problems.html"
 QUARTO_USUAL_PLACE = Path(r"C:\Program Files\Quarto\bin\quarto.exe")
+
+
+def _source(study: dict) -> str:
+    """Which cycle and check the saved readings belong to, for the pictures
+    that sum up all participants."""
+    latest = check.latest()
+    return f"cycle {study['cycle']['name']}" + (f"  ·  check {latest.stamp}" if latest else "")
 
 
 def main() -> int:
@@ -63,7 +70,7 @@ def main() -> int:
         if read is not None and folder.name != subject:
             sessions[folder.name] = read.videos
     values = slides.write(FOLDER, subject, rows, recording.videos, study,
-                          datetime.now().strftime("%d %B %Y").lstrip("0"), sessions)
+                          datetime.now().strftime("%d %B %Y").lstrip("0"), sessions, _source(study))
     print(f"Numbers and figures for {subject} written to {FOLDER} ({len(values)} numbers).")
     if args.no_render:
         return 0

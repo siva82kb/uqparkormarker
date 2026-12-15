@@ -331,6 +331,7 @@ presentation/_quarto.yml          Quarto settings
 presentation/_variables.yml       written by slides.py: every number, by name
 presentation/_stamps.md           written by slides.py: a table of timestamps
 presentation/_fonts.html          written by slides.py: the website's fonts (static/fonts), held in the page
+presentation/_overall_*.md        written by slides.py: two pictures of all participants together (parkour/overall_figures.py), put into the page itself so that pointing at a curve highlights it
 presentation/figures/             written by slides.py: the plots. Three are one lean picture each of one problem, from real timestamps (parkour/slide_figures.py): a gap and catch-up, a surplus at the start, missing frames
 static/slides/data-problems.html  the finished slides; the Docs page links to it if it is there
 ```
@@ -746,6 +747,7 @@ parkour/
     video_report.py       the report: one row of measured facts for each video
     video_report_page.py  the report as one page that opens by itself, with the plots
     slides.py             the numbers, table and figures the presentation is made from
+    overall_figures.py    two pictures of all participants together: repeats a minute, frame rate a second
 templates/          base, setup, unreachable, transfer, signin, loading, summary, generate, mismatch,
                     annotate, done, _upload_outcome (part of done), annotation_summary
 templates/docs/     the docs pages: shared frame, contents, figures, one file per page

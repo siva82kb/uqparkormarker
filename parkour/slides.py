@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
-from . import config, slide_figures, video_report_page
+from . import config, overall_figures, slide_figures, video_report_page
 from .dataset import Video
 from .video_report import START_FRAMES, Row
 
@@ -91,6 +91,7 @@ def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str,
         "missing_rate": f"{missing.rate_rest:.1f}" if missing.rate_rest else "",
 
         "missing_total_ms": "", "missing_total_frames": "",     # filled in by `write`, which has the timestamps
+        "fast_limit": "", "fast_blocks": "", "fast_with_repeats": "", "fast_without_repeats": "",   # likewise
 
         "late_subject": late.subject if late else "",
         "late_order": str(late.order) if late else "",
@@ -114,11 +115,14 @@ def stamps_table(video: Video, utc_offset_hours: float) -> str:
 
 
 def write(folder: Path, subject: str, rows: list[Row], videos: list[Video],
-          study: dict, made_at: str, sessions: dict[str, list[Video]] | None = None) -> dict[str, str]:
+          study: dict, made_at: str, sessions: dict[str, list[Video]] | None = None,
+          source: str = "") -> dict[str, str]:
     """Write the numbers, the table and the figures into `folder`. `sessions`
     are the videos of every participant whose timestamps have been read, by
     name: the example of a late stretch is looked for in all of them. Without
-    it, only this subject's videos are looked at."""
+    it, only this subject's videos are looked at. `source` says which cycle
+    and check the readings are from; it is printed under the two pictures
+    that sum up all participants."""
     limit_ms = study["timing"]["max_step_seconds"] * 1000
     late = slide_figures.late_stretch(sessions or {subject: videos})
     values = variables(subject, rows, limit_ms, made_at, late)
@@ -145,6 +149,16 @@ def write(folder: Path, subject: str, rows: list[Row], videos: list[Video],
     for name, picture in pictures.items():
         if picture:
             (folder / "figures" / name).write_text(in_slide_font(picture, fonts), encoding="utf-8")
+    # Two pictures of all participants together. They go into the page itself
+    # (as raw HTML, not as images), so that pointing at a curve can highlight it.
+    everyone = sessions or {subject: videos}
+    said = "From: " + ", ".join(sorted(everyone)) + (f"  ·  {source}" if source else "")
+    for name, picture in (("_overall_repeats.md", overall_figures.repeats_picture(everyone, said)),
+                          ("_overall_rate.md", overall_figures.rate_picture(everyone, said))):
+        (folder / name).write_text(f"```{{=html}}\n{picture}\n```\n", encoding="utf-8")
+    fast = overall_figures.fast_blocks(everyone)             # do repeats explain every fast block?
+    values.update(fast_limit=str(fast["limit"]), fast_blocks=f"{fast['fast']:,}",
+                  fast_with_repeats=f"{fast['with_repeats']:,}", fast_without_repeats=f"{fast['still_fast']:,}")
     # The slide on missing frames quotes the whole video, as its picture shows it.
     behind = slide_figures.whole(subject, missing.order, videos[missing.order - 1]).ahead_ms()[-1]
     values["missing_total_ms"] = f"{behind:,.0f}"

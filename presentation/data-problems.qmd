@@ -108,32 +108,59 @@ The wait ({{< var first_wait_ms >}} ms) and the surplus ({{< var first_surplus_m
  The clock runs {{< var missing_total_ms >}} ms ahead after about 250 frames $\implies$ About {{< var missing_total_frames >}} frames are missing. 
 :::
 
-## The start of the session: the numbers
 
-::: {.columns}
-::: {.column width="48%"}
-**The wait**
+## All participants: repeated timestamps
 
-| | |
-|---|---|
-| File named | {{< var first_named >}} |
-| Timestamp of frame 0 | {{< var first_frame >}} |
-| **Wait** | **{{< var first_wait_ms >}} ms** |
-:::
-::: {.column width="48%"}
-**The surplus of frames**
+How many repeated timestamps do we have in a minute?
 
-| | |
-|---|---|
-| Time to film {{< var first_start_frames >}} frames | {{< var first_filming_s >}} s |
-| Time their timestamps span | {{< var first_span_s >}} s |
-| **Surplus** | **{{< var first_surplus_ms >}} ms** |
-:::
+{{< include _overall_repeats.md >}}
+
+
+## All participants: frame rate
+
+Video frame rate estimated for every 30 video frames.
+
+{{< include _overall_rate.md >}}
+
+::: {.small}
+All {{< var fast_blocks >}} blocks above {{< var fast_limit >}} Hz frame rate contain repeated timestamps.
 :::
 
-About **{{< var first_extra_frames >}} more frames** were saved than the camera can film in that time: {{< var first_rate_start >}} frames a second at the start, then {{< var first_rate_rest >}}.
 
-The {{< var first_repeats >}} repeated timestamps can make up {{< var first_repeats_ms >}} ms. That is enough to account for the surplus.
+
+## Summary of issues (tentative)
+
+Two major issues:
+
+**1. Delayed writing of video frames with delayed wrong frame times.**
+
+::: {.small}
+Leads to temporary misalignment between the video data and the sensor data. 
+:::
+
+**2. Missing frames due to low frame rate.**
+
+::: {.small}
+Does not lead to misalignments, just more sparsely spaced frame in a time window. The framerate almost alway remains above 10Hz so, the video can still be used to safely infer ground truth. 
+:::
+
+
+::: {.fragment}
+::: {.mid}
+Solution:
+:::
+::: {.small}
+- Ignore any 1 sec annotation window contains repeated timestamps. 
+- There are about  2.4% to 11.8% such windows acros the 6 subjects.
+- This approch was use for the ICORR data.
+:::
+:::
+
+[Does not say anything about **drift of sensor and the videos timestamps** over time.]{.fragment}
+
+[This requires the jump tasks at the start and end.]{.fragment}
+
+
 
 ## Is it every video, or only the first?
 

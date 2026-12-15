@@ -61,6 +61,7 @@ $presentation-heading-font-weight: 600;
 .reveal .dim { color: $soft; }
 .reveal .small { font-size: 0.78em; }
 .reveal .big { font-family: $heading; font-size: 2.2em; font-weight: 600; color: $purple; line-height: 1.1; }
+.reveal .mid { font-family: $heading; font-size: 1.4em; font-weight: 600; color: $purple; line-height: 1.2; }   // as .big, but smaller
 
 // ---- Tables ----
 .reveal table { font-size: 0.8em; font-variant-numeric: tabular-nums; border-collapse: collapse; }
