@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Admin's name{% endblock %}
+{% block content %}
+<p class="eyebrow">Admin</p>
+<h1 class="title">Who is the admin on this computer?</h1>
+<p class="lead">
+  Your name is written down with what you do: on the lock that shows another
+  admin you are at work, and in the history of cycles.
+</p>
+
+<form class="signin" method="post" action="{{ url_for('admin_name_page') }}">
+  <label for="name">Your name</label>
+  <input id="name" name="name" type="text" value="{{ typed }}" required autofocus
+         autocomplete="off" maxlength="60" {% if missing %}aria-invalid="true"{% endif %}>
+  {% if missing %}<p class="field-error">Please type your name.</p>{% endif %}
+  <button class="button" type="submit">Continue</button>
+</form>
+
+<p class="note">
+  It is asked once on this computer and kept in <code>local.toml</code> as
+  <code>name</code>. To change it later, edit that file.
+</p>
+{% endblock %}

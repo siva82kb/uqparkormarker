@@ -7,23 +7,66 @@
 <div class="hero-row">
   <p class="lead">
     Every participant folder in the study folder, and what has been done for
-    each so far. Open a participant to read its videos and make its clips.
+    each in the current cycle, <strong>{{ cycle_name }}</strong>. What was made before is listed below it.
   </p>
-  {# Asking the RDM about every participant can take a minute, so the button says so (app.js). #}
-  <form method="post" action="{{ url_for('participants_page') }}">
-    <button class="button button-quiet" type="submit" data-busy="Looking at the study folder…">Look again</button>
-    <p class="busy-note" hidden>This can take a minute on a slow connection. Please wait.</p>
-  </form>
+  <div class="hero-buttons">
+    {# Asking the RDM about every participant can take a minute. The button shows a spinner
+       meanwhile and keeps its width, so Check does not move (app.js, data-busy-fixed). #}
+    <form method="post" action="{{ url_for('participants_page') }}">
+      <button class="button button-quiet" type="submit" data-busy="Looking…" data-busy-fixed>Look again</button>
+    </form>
+    {# The one Check button. It starts nothing by itself: the next page asks what to do. #}
+    <a class="button" href="{{ url_for('check_page') }}">Check</a>
+  </div>
 </div>
 <p class="read-note">
-  The study folder was looked at on {{ asked_at.strftime('%d %B %Y').lstrip('0') }} at {{ asked_at.strftime('%H:%M') }}.
-  "Look again" asks it afresh.
+  {% if check_standing == 'running' %}<strong>A data check is running.</strong> "Check" shows its progress.
+  {% elif check_standing in ('stopped', 'stopped_rules') %}<strong>The last data check did not finish</strong>
+    (started {{ last_check.started.strftime('%d %B %Y at %H:%M').lstrip('0') }}; {{ last_check.done | length }}{% if last_check.subjects is not none %} of {{ last_check.subjects | length }}{% endif %} participants done).
+  {% elif check_standing == 'complete' %}The last data check finished on {{ last_check.finished_at.strftime('%d %B %Y at %H:%M').lstrip('0') }}.
+    {% if check_out_of_date %}<strong>The rules have changed since then, so it is out of date.</strong>{% endif %}
+  {% else %}No data check has been made yet.{% endif %}
 </p>
+<p class="read-note">
+  The study folder was looked at on {{ asked_at.strftime('%d %B %Y').lstrip('0') }} at {{ asked_at.strftime('%H:%M') }}.
+  "Look again" asks it afresh, which can take a minute.
+</p>
+
+{# The four steps, in order, for all participants together (parkour/cycle.py). #}
+<ol class="cycle" aria-label="The four steps, in order">
+  {% for step in steps %}
+  <li class="{{ 'cycle-done' if step.done }}">
+    <span class="cycle-number">{{ step.number }}</span>
+    <span class="cycle-name">{{ step.name }}</span>
+    <span class="cycle-note">{{ step.note }}</span>
+  </li>
+  {% endfor %}
+</ol>
+<p class="read-note">
+  The steps are done in this order, for all participants together. Videos are
+  read by the check, and clips are generated only after steps 1 to 3.
+</p>
+
+{% if returned %}
+<p class="outcome outcome-note">
+  <strong>You have returned to the cycle "{{ cycle_name }}", and it starts afresh.</strong>
+  {% if returned == 'nothing' %}It held nothing to archive.
+  {% else %}What it held was archived as <code>{{ returned }}</code>.{% endif %}
+  The <a class="link" href="{{ url_for('cycles_page') }}">cycle history</a> has the record.
+</p>
+{% endif %}
+
+{% if not_yet %}
+<p class="outcome outcome-note">
+  <strong>There is nothing to view for {{ not_yet }}.</strong> Nothing was made for
+  it in the earlier set. In the cycle, its videos are read by the data check ("Check").
+</p>
+{% endif %}
 
 {% if refused %}
 <p class="outcome outcome-note">
   <strong>{{ refused }} was not opened</strong>, because the app is in the middle of
-  {{ busy or 'other work' }}{% if current %} for {{ current }}{% endif %}. Wait for that to finish, then try again.
+  {{ busy or 'other work' }}{% if busy_for %} for {{ busy_for }}{% endif %}. Wait for that to finish, then try again.
 </p>
 {% endif %}
 
@@ -34,13 +77,88 @@
 </p>
 {% else %}
 <section>
+  <div class="section-head">
+    <h2>Current cycle: {{ cycle_name }}</h2>
+    <a class="link" href="{{ url_for('cycles_page') }}">Cycle history</a>
+  </div>
+  {# The current check is the most recent one started. Only its summaries are offered. #}
+  <p class="read-note current-check">
+    {% if last_check %}
+    <strong>Current check: {{ last_check.stamp }}</strong>
+    · started {{ last_check.started.strftime('%d %B %Y at %H:%M').lstrip('0') }} ·
+    {% if check_standing == 'running' %}running now
+    {% elif check_standing == 'complete' and check_out_of_date %}complete, but out of date: the rules have changed since
+    {% elif check_standing == 'complete' %}complete
+    {% else %}stopped before the end{% endif %}
+    · {{ last_check.done | length }}{% if last_check.subjects is not none %} of {{ last_check.subjects | length }}{% endif %} participants done
+    · <a class="link" href="{{ url_for('check_page') }}">Open the check</a>
+    {% else %}
+    <strong>No check yet</strong> in this cycle.
+    {% endif %}
+  </p>
   <div class="table-scroll">
   <table class="participants">
     <thead>
       <tr>
         <th>Participant</th>
         <th>Videos</th>
-        <th>Read on this computer</th>
+        <th>1 · Check</th>
+        <th>2 · Clean-up</th>
+        <th>4 · Clips</th>
+        <th>Shared on the RDM</th>
+        <th>Ratings</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><strong>{{ row.name }}</strong></td>
+        <td>
+          {% if row.usable %}Can be read
+          {% elif row.layout == 'sessions' %}<span class="dim">In session subfolders: the app cannot read these yet</span>
+          {% else %}<span class="dim">No videos found</span>{% endif %}
+        </td>
+        <td>
+          {% if not row.usable %}<span class="dim">Cannot be checked</span>
+          {% elif row.check == 'done' %}Checked{% if row.result %} <span class="dim">· {{ row.result.videos }} videos</span>{% endif %}
+          · <a class="link" href="{{ url_for('check_details', subject=row.name) }}" target="_blank" rel="noopener">Details</a>
+          {% elif row.check == 'part' %}Looked at <span class="dim">· the check is not complete</span>
+          · <a class="link" href="{{ url_for('check_details', subject=row.name) }}" target="_blank" rel="noopener">Details</a>
+          {% elif row.check == 'left_out' %}<span class="dim">Left out</span>
+          {% else %}<span class="dim">Not yet</span>{% endif %}
+        </td>
+        <td><span class="dim">Not yet</span></td>
+        <td><span class="dim">Not yet</span></td>
+        <td><span class="dim">Not yet</span></td>
+        <td><span class="dim">None</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="note">
+    "Details" opens a participant's detailed summary from the current
+    check, in a new tab: every video, with the plots. Summaries of earlier
+    checks are not offered. Step 3, admin approval, is for all participants
+    at once, so it has no column. Clips, sharing and ratings come after step 4, which is locked.
+    What this cycle makes is kept in <code>{{ cycles_folder }}/cycles/{{ cycle_name }}</code>,
+    on this computer and on the RDM, apart from anything made before.
+  </p>
+</section>
+
+{% if earlier %}
+<section>
+  <h2>The earlier set</h2>
+  <p class="note">
+    Made before the four steps existed. It is kept as it is and is not part
+    of the cycle. Annotators are still labelling these clips.
+  </p>
+  <div class="table-scroll">
+  <table class="participants" style="margin-top: 8px">
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Videos read on this computer</th>
         <th>Clips on this computer</th>
         <th>Clips on the RDM</th>
         <th>Ratings on the RDM</th>
@@ -48,14 +166,9 @@
       </tr>
     </thead>
     <tbody>
-      {% for row in rows %}
-      <tr{% if row.name == current %} class="current"{% endif %}>
-        <td><strong>{{ row.name }}</strong>{% if row.name == current %} <span class="tag">Open</span>{% endif %}</td>
-        <td>
-          {% if row.usable %}Ready to read
-          {% elif row.layout == 'sessions' %}<span class="dim">In session subfolders: the app cannot read these yet</span>
-          {% else %}<span class="dim">No videos found</span>{% endif %}
-        </td>
+      {% for row in earlier %}
+      <tr>
+        <td><strong>{{ row.name }}</strong></td>
         <td>
           {% if row.read_at %}{{ row.read_at.strftime('%d %b %Y').lstrip('0') }}, {{ row.read_at.strftime('%H:%M') }}
           {% else %}<span class="dim">Not read</span>{% endif %}
@@ -72,11 +185,10 @@
           {% else %}<span class="dim">None</span>{% endif %}
         </td>
         <td class="num">
-          {% if row.usable %}
-          <form method="post" action="{{ url_for('participants_open') }}">
-            <input type="hidden" name="subject" value="{{ row.name }}">
-            <button class="button button-quiet button-small" type="submit" data-busy="Opening…">Open</button>
-          </form>
+          {# A plain link to what exists for this participant. Nothing is started. #}
+          {% if row.usable and (row.read_at or row.clips != 'none') %}
+          <a class="button button-quiet button-small" href="{{ url_for('participant_page', subject=row.name) }}"
+             aria-label="View {{ row.name }}">View</a>
           {% endif %}
         </td>
       </tr>
@@ -85,10 +197,10 @@
   </table>
   </div>
   <p class="note">
-    "Read on this computer" and "Clips on this computer" are what is saved in
-    this copy of the app now. The other columns are what the study folder held
-    when it was last looked at.
+    The clips and ratings on the RDM are as they were when the study folder
+    was last looked at.
   </p>
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

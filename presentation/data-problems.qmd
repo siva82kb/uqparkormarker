@@ -244,6 +244,40 @@ Measured in November, for the six participants whose videos sit directly in the 
 4. **The sensors.** Do they share the video computer's clock? This decides what the jump at the start and end of each session is needed for.
 5. **Everything outside the video folder** has not been looked at.
 
+## From here on: four steps, in order
+
+Every participant's data goes through the same four steps. No step starts before the one before it is finished.
+
+::: {.steps-row}
+**Complete check** &nbsp;→&nbsp; **Clean-up** &nbsp;→&nbsp; **Admin approval** &nbsp;→&nbsp; **Clip generation**
+:::
+
+- **All participants together**, under one set of rules. Never one alone.
+- Only the **most recent complete check** counts.
+- The admin approves, and the **admin's name is logged**.
+- A participant added later gets the **same steps, with the same rules**.
+- The clips already labelled **stay as they are**. What these steps make is kept apart, in its own folders.
+
+::: {.open}
+To decide: what does clean-up cover?
+:::
+
+## For discussion: who annotates which participant?
+
+Today each annotator's computer works on one participant.
+
+- Does **every annotator label every participant**, or does each get a **list**?
+- If a list: how much **overlap** between annotators do we want, to measure agreement?
+- **Who makes the lists**, and when?
+
+::: {.dim}
+What the app could do: the admin gives each annotator a list of participants. An annotator sees only those, and labels them in any order.
+:::
+
+::: {.open}
+Not built. It waits for this decision.
+:::
+
 ## Where to look
 
 - **This report, video by video:** `data4annotation/{{< var subject >}}/report/videos.html`, made by `report.py`.

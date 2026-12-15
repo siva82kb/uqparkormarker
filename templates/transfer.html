@@ -65,7 +65,7 @@
   {% else %}
   <h2>What to do</h2>
   <p class="note">Nothing was changed. When the problem above is sorted out, try again.</p>
-  <form method="post" action="{{ url_for('fetch_page' if down else 'upload_page') }}">
+  <form method="post" action="{{ url_for('fetch_page') if down else url_for('upload_page', subject=subject) }}">
     <button class="button" type="submit">Try again</button>
   </form>
   {% endif %}
@@ -73,6 +73,6 @@
 {% endif %}
 
 {% if not down %}
-<p class="actions"><a class="link" href="{{ url_for('generate_page') }}">Back to the clips</a></p>
+<p class="actions"><a class="link" href="{{ url_for('generate_page', subject=subject) }}">Back to the clips</a></p>
 {% endif %}
 {% endblock %}

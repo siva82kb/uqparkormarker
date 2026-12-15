@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{# Shown in place of the admin's pages when study.toml names a cycle that was
+   used before and its folder still holds files. Returning always starts the
+   cycle afresh; this only guards against a slip in study.toml. #}
+{% block title %}Returning to cycle {{ name }}{% endblock %}
+{% block content %}
+<p class="eyebrow">Cycle</p>
+<h1 class="title">You are returning to the cycle "{{ name }}"</h1>
+<p class="lead">
+  This name was used before. Returning to a cycle starts it afresh: what it
+  holds is archived first. Nothing is thrown away.
+</p>
+
+<section>
+  <h2>What "{{ name }}" holds on this computer</h2>
+  <dl class="facts">
+    <div><dt>Data checks</dt><dd>{{ held.n_checks }}</dd></div>
+    <div><dt>Participants whose videos were read</dt><dd>{{ held.n_readings }}</dd></div>
+  </dl>
+  <p class="note" style="margin-top: 8px">Anything more that the RDM holds for it is fetched and archived with it.</p>
+</section>
+
+<section>
+  <h2>What will happen</h2>
+  <ul class="problems">
+    <li>Its folder is put into one zip, <code>{{ archive_dir }}/{{ name }}_&lt;date&gt;-&lt;time&gt;.zip</code>, on this computer and on the RDM.</li>
+    <li>When the zip has been read back from the RDM and found whole, the folder is emptied in both places, and the cycle starts again from step 1.</li>
+    <li>The videos will be read again by the next check.</li>
+    <li>It is recorded in the history of cycles, with your name, this computer and the zip's name.</li>
+  </ul>
+  <form method="post" action="{{ url_for('cycles_return') }}" class="choices" style="margin-top: 14px">
+    <button class="button" type="submit" data-busy="Archiving…">Archive it and start afresh</button>
+  </form>
+  <p class="note" style="margin-top: 10px">
+    <strong>Did not mean to return to this cycle?</strong> Change <code>name</code>
+    under <code>[cycle]</code> in <code>study.toml</code> and reload this page.
+    Nothing has been changed yet.
+  </p>
+</section>
+{% endblock %}

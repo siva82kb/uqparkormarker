@@ -135,7 +135,8 @@ def load(
 
     wanted = [n for n in present if n.endswith(".avi") and _NAME.match(n[:-4])]
     videos = []
-    with ThreadPoolExecutor(READERS) as pool:
+    pool = ThreadPoolExecutor(READERS)
+    try:
         jobs = [
             pool.submit(_read_video, folder / name, name[:-4] + ".vidt" in present,
                         task_names.get(name[:-4]) or None, zone)
@@ -145,6 +146,11 @@ def load(
             videos.append(job.result())
             if on_progress:
                 on_progress(done, len(jobs))
+    finally:
+        # If the reading is cut short (an error, or `on_progress` raising to
+        # stop it), the files not yet started are dropped; only the few being
+        # read at that moment are waited for.
+        pool.shutdown(wait=True, cancel_futures=True)
 
     stems = {name[:-4] for name in present if name.endswith(".avi")}
     return Recording(

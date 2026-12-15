@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{# The admin has no one participant. A docs page that shows measurements asks which. #}
+{% block title %}{{ page.title }} · Docs{% endblock %}
+{% block content %}
+<p class="eyebrow">Docs</p>
+<h1 class="title">{{ page.title }}</h1>
+<p class="lead">This page shows measurements from one participant's timestamps. Which participant?</p>
+
+<section>
+  {% if read %}
+  <h2>Participants read on this computer</h2>
+  <ol class="contents">
+    {% for row in read %}
+    <li>
+      <span class="contents-number">{{ loop.index }}</span>
+      <a class="contents-link" href="{{ url_for('docs_page', slug=page.slug, participant=row.name) }}">{{ row.name }}</a>
+      <span class="contents-about">Videos read on {{ row.read_at.strftime('%d %B %Y').lstrip('0') }}.</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="note">
+    No participant's videos have been read on this computer yet. Open one from
+    the table of participants first; its videos are read then.
+  </p>
+  {% endif %}
+</section>
+
+<p class="actions">
+  <a class="link" href="{{ url_for('participants_page') }}">All participants</a>
+  · <a class="link" href="{{ url_for('docs_index') }}">All docs</a>
+</p>
+{% endblock %}

@@ -284,7 +284,7 @@ run by hand, with the app stopped: `uv run python reset.py`.
 | Every annotation file, in progress or dated | Never deleted. Moved to `data4annotation/_archive/<subject>_<date>-<time>/`. |
 | `recording.json.gz` | Kept, unless `--recording` is given. |
 
-The rater's name in `local.toml` is kept unless `--rater` is given;
+The person's name in `local.toml` (`name`) is kept unless `--rater` is given;
 `--rater` also removes the name used for uploads (`uploaded_as`). The
 program lists what it will do and asks for the subject's name to be typed
 before doing it (`--yes` skips the question). A subject other than the one
@@ -397,8 +397,9 @@ among other folders that the app ignores.
   with the time of reading and the source folder. Every later start of the
   app uses that file and does not touch the source videos until clips are
   cut. The file is ignored if it is damaged or was read from a different
-  folder. The data summary says when the videos were read and has a "Read
-  the videos again" link, which is the only thing that replaces the file.
+  folder. The data summary says when the videos were read. The file is
+  replaced only by a new data check with "Read everything again" ticked
+  (section 11); the summary page itself reads nothing.
 
 The early test recording in `data/221125_SK_Test` has an older layout
 (a `videos/` subfolder, 10 fps) and is no longer read by the app.
@@ -426,16 +427,37 @@ The early test recording in `data/221125_SK_Test` has an older layout
 
 ## 3a. Title bar, annotation summary and docs
 
-Addresses of pages: `/` home, `/setup`, `/fetch` (download clips),
-`/upload` (upload clips), `/summary`, `/generate`, `/signin`, `/annotate`
-(and `/annotate/<position>`), `/done`, `/annotations`, `/docs` and
-`/docs/<slug>`. Addresses that pages call in the background:
-`/summary/status`, `/summary/reread`, `/generate/status`,
-`/transfer/<kind>/status`, `/signin/check`, `/annotate/confirm`,
-`/done/outcome`, `/clips/<code>/<clip>.mp4`, and `/dev/stamp` in developer
-mode only.
+**Which participant a page is about.** The admin has no one participant.
+Each of the admin's pages names its participant in its address, so the
+admin moves between participants freely and `local.toml` holds no
+participant for the admin. An annotator still works on one participant,
+named by `subject` in `local.toml`; that will change with the decision on
+who labels which participants (section 10, "Still open").
 
-**Title bar.** Two links for each role: the admin sees *Data summary* and
+Addresses of pages. Admin: `/participants`, `/participants/<Pxx>` (where
+"View" leads: the clips if some exist, else the summary),
+`/summary/<Pxx>`, `/generate/<Pxx>`, `/upload/<Pxx>`, `/check`, `/cycles`
+(the history of cycles; `/cycles/return`, `/cycles/archive` and
+`/cycles/sync` take its buttons), `/admin/name` (the admin's name, once). Annotator:
+`/fetch` (download clips), `/signin`, `/annotate` (and
+`/annotate/<position>`), `/done`, `/annotations`. Both: `/` home, `/setup`,
+`/docs` and `/docs/<slug>`. A docs page that shows measurements takes the
+admin's participant as `?participant=Pxx`; without it the page asks which,
+listing those read on this computer. Addresses that pages call in the
+background: `/summary/status`,
+`/generate/<Pxx>/status`, `/transfer/<kind>/status` (with `?subject=Pxx`
+for the admin's upload), `/check/status`, `/check/stop`, `/check/details/<Pxx>`, `/signin/check`,
+`/annotate/confirm`, `/done/outcome`, `/clips/<code>/<clip>.mp4`,
+`/whoami`, and `/dev/stamp` in developer mode only.
+
+The admin's pages for a participant show what has been made for it. They
+do not read its videos (the check does), and they cut clips only when the
+three steps before clip generation are done (section 11). One slow job
+runs at a time: a page that would cut or upload clips for a participant
+while a job is running for another goes back to the table, which says what
+is running and for whom.
+
+**Title bar.** Two links for each role: the admin sees *Participants* and
 *Docs*, an annotator sees *Annotation summary* and *Docs*. There are no links for the steps of normal use (generating clips,
 annotating). Those are reached through the app itself: the home page opens
 the page that matches the state of the clips (section 1), and pages offer
@@ -678,13 +700,17 @@ start_time, end_time, task`.
 ## 7. Code layout
 
 ```
-run.bat             (not written yet) downloads uv on first run, then starts the server and opens the browser
+run.bat             double-clicked by annotators: downloads uv, Python and the packages into .runtime/ on first start, then starts the app and opens the browser
+admin.bat           double-clicked by the admin: marks this computer as the admin's in local.toml, then does what run.bat does
+run_check.ps1       used by run.bat: finds out which copy of the app, if any, is already on the port
+.gitattributes      keeps the .bat files with Windows line endings
+.runtime/           what run.bat downloaded (ignored by git)
 pyproject.toml      pinned Python version and packages
 uv.lock             exact package versions, written by uv
 .python-version     the Python version uv downloads
 tests/              unit tests (standard-library unittest, no participant data)
-study.toml          every design choice: labels, segment count, share from task video, window length, seed, sampling strategy, timestamp rule, clip quality; and the name of the shared folder
-local.toml          study folder, subject, rater name and the name used for uploads; written by the app (ignored by git). Optional `clip_limit` for testing with a few clips
+study.toml          every design choice: labels, segment count, share from task video, window length, seed, sampling strategy, timestamp rule, clip quality; and names that are not part of the design: the earlier set's shared folder, the cycles' folder, and the current cycle
+local.toml          study folder, `role`, the person's `name` (one line for both roles: `role` says what they do), and for an annotator the participant (`subject`) and the name used for uploads; written by the app (ignored by git). Optional `clip_limit` for testing with a few clips
 app.py              Flask routes only; no logic
 reset.py            run by hand: clear a subject's clips and set its labels aside, to start afresh
 report.py           run by hand: write the report on a subject's videos (videos.csv, videos.html)
@@ -710,6 +736,11 @@ parkour/
     extract.py      cut clips with ffmpeg in a background thread; progress tracking
     fmt.py          format values for display
     devreload.py    developer mode (`app.py --dev`): tell the open page when the app's files change
+    cycle.py        the four steps (check, clean-up, approval, clip generation) and whether clips may be generated
+    cycle_paths.py  where a cycle's files are: the same layout on this computer and on the RDM
+    mirror.py       keep the cycles' folder here and on the RDM in step, both ways
+    admin_lock.py   one admin works in the cycles' folder at a time: the lock on the RDM
+    cycle_history.py  the history of cycles (cycles.csv), archiving a cycle, and the sync that has to know both
     annotations.py  a rater's clip order; read and append the annotation CSV (two labels per clip, one for each arm)
     reset.py        what a reset removes, keeps and sets aside
     video_report.py       the report: one row of measured facts for each video
@@ -719,7 +750,7 @@ templates/          base, setup, unreachable, transfer, signin, loading, summary
                     annotate, done, _upload_outcome (part of done), annotation_summary
 templates/docs/     the docs pages: shared frame, contents, figures, one file per page
 static/             style.css, app.js, fonts/
-data4annotation/    clips and annotations (ignored by git); _archive/ holds labels set aside by a reset
+data4annotation/    the earlier set's clips and annotations, _archive/ (labels set aside by a reset), and the cycles' folder (Annotation-Parkour/), which mirrors the one on the RDM. All ignored by git
 ```
 
 Source videos are read from the folder set in `local.toml`: the mapped RDM
@@ -734,7 +765,10 @@ standard library.
 A button whose form makes the app wait on the network drive (the Continue
 button on the set-up page) carries `data-busy`. Once pressed it shows a
 spinner and says what is happening, and cannot be pressed twice, until the
-next page arrives.
+next page arrives. A button that sits beside other things ("Look again"
+on the participants page) also carries `data-busy-fixed`: it keeps its
+exact size while waiting, and shows no extra note, so nothing beside it
+moves. "View" in the table is a plain link and has no waiting state.
 
 White page, hairline rules, compact spacing. Colours come from the UQ brand
 palette: purple (`#51247A`) for the title bar, titles and task video, and the
@@ -816,7 +850,7 @@ in the code.
 | O | Fifth option | Yes: "Unknown / arm out of view". |
 | E | Number of windows | Up to 500 per subject is the plan. The number in use is `n_segments` in `study.toml`, set low while the app is tested. |
 | F | Where the source videos are | On the RDM, read through the mapped drive. The path is set in `local.toml`. Clips and annotations stay in `data4annotation/` in the repo folder. |
-| M | How `uv` arrives | Downloaded by `run.bat` on first run. Not committed. |
+| M | How `uv` arrives | Downloaded by `run.bat` on first run into `.runtime/` beside it, with Python and the packages. Nothing is installed elsewhere on the computer. Not committed. |
 | N | GitHub repo | Private. Access is given to the appropriate people. |
 | P | Rater machines | Most likely 64-bit Windows. `run.bat` is Windows only. |
 | C | Which videos to sample from | All video, task and unlabelled. Within each kind, every allowed clip is equally likely; the mix of the two kinds is fixed (decision AD). |
@@ -827,7 +861,7 @@ in the code.
 | J | Storage | CSV only. No database. |
 | K | Participant data and GitHub | Never committed, and that includes subject names and the RDM path. `data/`, `data4annotation/`, `private/`, `local.toml` and the downloaded runtime are ignored by git. |
 | Q | Page order | One-time setup: data source, source folder (if source videos), subject. Then, on every start, the page that matches the state of the clips. The rater's name is not part of setup: annotation only becomes relevant once the clips exist, so the name is asked then, once. See section 1. |
-| AB | What the title bar links to | Data summary (admin), Annotation summary (annotators) and Docs only. Generating and annotating have no link; the app opens them when they are available. Everything that explains the method or its problems is a docs page. See section 3a. |
+| AB | What the title bar links to | Participants (admin), Annotation summary (annotators) and Docs only. Generating and annotating have no link; the app opens them when they are available. Everything that explains the method or its problems is a docs page. See section 3a. |
 | R | Where the setup values are kept | All in `local.toml`, written by the app once. No separate rater file. Changed by hand; no reset link for now. |
 | T | Raters with ready-made clips and no RDM access | Handled by the first setup question. The clips route asks for no path and goes straight to annotation. |
 | U | Interrupted generation | Resumes automatically from the first missing clip, reusing the saved window list. |
@@ -842,12 +876,33 @@ in the code.
 | L | Guarding against design changes | Settings in `study.toml`; sampling strategies swappable by name; `dataset.py` is the only module that knows the folder layout; each generated set saves a copy of the settings and seed it was made with. |
 
 | AE | Who does what | Two roles. An admin checks the data and makes and shares the clips. Annotators only annotate. See section 11. Agreed and built 2026-12-15. |
+| AG | The four steps | Complete check, clean-up, admin approval, clip generation: in that order, each only after the one before, always for all participants together. Only the most recent complete check counts. A participant added later gets the most recent complete cycle applied. The admin approves, and the admin's name is logged. Clip generation is last and costly: once, for everyone. Agreed 2026-12-15. See section 11. |
+| AH | Cycles | One pass through the four steps is a cycle, named in `study.toml`. Everything cycles make is in one folder ("Annotation-Parkour") with the same layout on this computer and on the RDM, kept in step both ways; the earlier set is kept apart and left as it is. Returning to a name used before always starts it afresh, after archiving what it held (zip on the RDM; clips left out, their list kept). Every change and archiving is a row in `cycles.csv`. One admin works in the folder at a time, by a lock on the RDM that carries the admin's name. Agreed 2026-12-15. See section 11. |
 | AF | The data check | Always all participants, under one set of rules, started from one button. Never one participant alone. See section 11. Agreed 2026-12-15, not built. |
 
 ### Still open
 
-- What "clean-up" of the data covers, between the check and generating
-  clips. Left out for now.
+- What "clean-up" of the data covers, between the check and the admin's
+  approval (section 11). To be decided with the group.
+- **To do, not started: which annotator labels which participants.** To be
+  discussed at the group meeting on 16 December 2026 (it is a slide in the
+  presentation). The idea: the admin makes a list of participants for each
+  annotator, kept in the shared folder on the RDM; an annotator sees only
+  the participants on their list and labels them in any order. To settle:
+  does every annotator label every participant, or a share of them; how
+  much overlap between annotators is wanted, to measure agreement; who
+  makes the lists. Two things follow in the app. The rater's name has to
+  be asked at the start, not once clips are ready. And the list is a
+  filter, not a lock: anyone who can open the RDM folder can see every zip.
+- **Half done: drop `subject` from `local.toml`.** Done for the admin on
+  2026-12-15: every admin page names its participant in its address
+  (section 3a). Not done for annotators: an annotator's computer still
+  works on the one participant in `subject`, set on the set-up page. The
+  rest waits for the decision above: an annotator's home page would list
+  the participants they can label, with progress for each. Two annotators
+  have already uploaded ratings for the current participant, so the
+  labelling flow should not change under them without a full test on a
+  fresh copy.
 
 ## 11. Roles and the data check (agreed 2026-12-15; roles built, the rest not)
 
@@ -868,15 +923,243 @@ by starting the app with a separate `admin.bat`. Annotators only get
 `run.bat`. It is a setting, not a password: the code sits on every
 computer, so a password would stop nobody.
 
-### Admin steps, in order
+### The four steps every participant's data goes through (agreed 2026-12-15; not built)
 
-1. **Check.** Read the videos, make the data summary and run every check.
-   One step.
-2. **Clean-up.** Not defined yet.
-3. **Generate clips.** Allowed only when the last check is complete and was
-   made with the rules now in `study.toml`.
-4. **Share.** Put the clips on the RDM. Only then can annotators fetch them.
-5. **Ratings.** See what annotators have uploaded.
+| | Step | What it is |
+|---|---|---|
+| 1 | **Complete check** | Read the videos, make the data summary and run every check, for all participants. |
+| 2 | **Clean-up** | Not defined yet. To be decided with the group. |
+| 3 | **Admin approval** | The admin approves the checked and cleaned data. The admin's name is logged with it. |
+| 4 | **Clip generation** | Clips are cut. |
+
+After these the admin shares the clips on the RDM, and later sees the
+ratings annotators upload.
+
+Rules:
+
+- **Strict order.** A step cannot be started before the one before it is
+  finished. The app is to keep each step's button off until then.
+- **All participants together.** Every step is done for all participants,
+  never for one alone. The four steps done once, for everyone, are a
+  *cycle*.
+- **Only the most recent complete check counts.** Earlier checks do not.
+  Checks are not meant to be run again and again.
+- **A participant added later** gets the most recent complete cycle
+  applied to it: the same rules, the same clean-up decisions, the same way
+  of generating clips. Adding a participant does not start a new cycle
+  for everyone.
+- **Approval.** Given by the admin. The log records who approved, and
+  when.
+- **Steps 2 to 4 belong to one check, named by its ID** (the date and
+  time it was started). Each step records that ID with what it makes:
+
+  | Step | What it records |
+  |---|---|
+  | Clean-up | the check its decisions were made against |
+  | Admin approval | the check and clean-up that were approved, the admin's name, the time |
+  | Clip generation | the check the clips were made from, saved with the list of clips |
+
+  Ratings belong to clips, so they trace back to the same check. The app
+  refuses a step whose earlier steps belong to another check. A new check
+  in the same cycle resets the later steps: clean-up and approval made
+  against the earlier check no longer count, and the page says so. Every
+  page of a step names the check's ID, as the Participants page and each
+  participant's summary already do. (Agreed 2026-12-15. The summaries
+  name their check now; steps 2 to 4 are not built.)
+- **What exists now is left as it is.** The clips, checks and summaries
+  made so far are not changed, moved or deleted. Everything a cycle makes
+  (checks, summaries, clips) goes in the cycles' folder (below), in a
+  folder named after the cycle. The `[cycle]` settings in `study.toml`,
+  like the shared folder's name, are left out of the design check
+  (`clipset.NOT_DESIGN`).
+
+Not settled:
+
+- What clean-up covers. The source videos on the RDM are never changed,
+  so it has to be a saved list of decisions that clip generation obeys.
+- How an annotator's app knows which set of clips is the current one.
+
+What is built of this (`parkour/cycle.py`, 2026-12-15):
+
+- **The order is enforced for clip generation.** Clips can be generated
+  only when the most recent check is complete and was made with the present
+  rules, and clean-up and approval are done. Clean-up and approval do not
+  exist yet, so clip generation is locked for now. The "Generate clips"
+  button is off and says why; a run that was cut off is not resumed; a
+  press on an old button starts nothing.
+- **The admin's home page shows the four steps** above the table, each
+  with where it stands.
+- **The admin's pages show what has been made and start nothing.** A
+  participant has a "View" link only if its videos have been read on this
+  computer or it has clips. The data summary never reads videos itself:
+  that is the check's job. "Read the videos again" is gone from the
+  summary for the same reason.
+- What was made before stays and can be viewed and shared as before (the
+  clips already labelled, their summary, the upload to the RDM).
+
+- **One folder for everything the cycles make, the same in two places**
+  (`parkour/cycle_paths.py`). Its name is `folder` under `[cycle]` in
+  `study.toml` ("Annotation-Parkour"). It is separate from the earlier
+  set's shared folder (`[share] folder`, "ICORR27 Annotate"), which is left
+  exactly as it is.
+
+  ```
+  data4annotation/Annotation-Parkour/     on this computer, where the app works
+  <study folder>/Annotation-Parkour/      on the RDM, kept in step with it
+
+      cycles.csv                 the history of cycles
+      cycle-archive/             zips of archived cycles
+      cycles/
+          <name>/                one folder for each cycle, named after it
+              checks/<date-time>/    the data checks
+              readings/<Pxx>/        the timestamps read from a participant's videos
+              clips/<Pxx>/           the clips               (after step 4; not built)
+              ratings/               the annotators' results (not built)
+  ```
+
+- **The current cycle is `name` under `[cycle]`** in `study.toml`. It
+  becomes a folder name, so only letters, digits, `-` and `_` are allowed;
+  anything else is refused. The Participants page is headed "Current
+  cycle: <name>", and the data check page names the cycle too. (An earlier
+  arrangement put a prefix in front of local folder names; it is gone.)
+- **The two folders are kept in step, both ways** (`parkour/mirror.py`,
+  `cycle_history.sync`). The rules:
+  1. A file that is on one side only is copied to the other.
+  2. A file that is on both sides and differs: the one changed more
+     recently is copied over the other. This arises only for a running
+     check's status and log; everything else is written once.
+  3. Nothing is ever deleted by a sync.
+  4. Left out: clips (they go to the RDM as one zip per participant, and
+     can be cut again), half-written files, the history (it has its own
+     rules) and the admin lock.
+  5. Every copy is written under a temporary name and renamed, and keeps
+     the time its original was changed.
+
+  It runs before a check starts, after each participant in a check, at
+  the end of a check, and on "Sync now" on the Cycle history page, which
+  also shows when this computer last synced. If the RDM cannot be reached
+  the page says so and nothing is changed.
+- **A cycle archived on another computer is not carried back.** Before a
+  sync, a cycle folder on this computer that was made before that cycle
+  was last archived (the history says when) is out of date. It is zipped
+  into the archive under this computer's name
+  (`<name>_<date-time>_from-<computer>.zip`) and removed, so nothing of it
+  is lost and it does not reappear on the RDM.
+- **One admin works in the cycles' folder at a time**
+  (`parkour/admin_lock.py`). Anything that changes the folder (a data
+  check, archiving, changing the cycle) first takes a lock on the RDM,
+  `_admin.lock` at the top of the cycles' folder, and gives it back when
+  done. The lock holds the admin's name, the computer, what is being done,
+  since when, and when the app last reported in. Another admin's app
+  shows "Another admin is at work", with those details, and changes
+  nothing.
+  - While work runs, the "alive" time is rewritten every 30 s. A lock not
+    reported on for 3 minutes counts as abandoned (the app was closed, or
+    the computer went off). Only then can it be taken over, and only by
+    choosing "Take over" on purpose.
+  - Two apps reaching for the lock at the same instant: the file is made
+    in a way that fails if it already exists, so only one gets it.
+  - Looking at pages needs no lock.
+- **The admin's name is asked once**, on the first admin page, and kept in
+  `local.toml` as `name`. This is the same line an annotator's name is kept
+  in: `role` already says what the person does, so there is one line for
+  the name, not one per role. (Earlier versions kept an annotator's name
+  as `rater`; such a file is brought up to date by itself, once, when the
+  app reads it.) It goes on the lock and in the history, and will
+  go in the approval log.
+- **A check reaches the RDM as it is made** (`check_job.py`). It works in
+  the cycle's folder on this computer and syncs as above, so a check
+  stopped part-way is on the RDM as far as it got, and readings made on
+  another computer are used here. The check page shows both places.
+- **Several checks in one cycle.** Each check has its own folder, named
+  with the date and time it was started. None replaces another and none is
+  deleted. Only the most recent one counts as step 1, and only if it is
+  complete and was made with the rules now in `study.toml`; the earlier
+  ones stay listed on the check page and can be opened. A later check uses
+  the readings already made in the cycle, unless "Read everything again"
+  is ticked.
+- **Clip generation is the last step and the costly one.** It is done once,
+  for all participants, only after every participant's data has been
+  through steps 1 to 3. It is not started early for some participants.
+- **Annotating will point at a cycle.** An annotator's app will be told
+  which cycle's clips to label, and their ratings will go in that cycle's
+  `ratings` folder. Not built: annotators still label the earlier set.
+- **The history of cycles** is `cycles.csv` at the top of the cycles'
+  folder (`parkour/cycle_history.py`). The RDM's copy is the one that
+  counts; this computer's copy is enough to see that nothing has changed.
+  Columns: `since, name, event, admin, computer, archive`. Rows are only
+  ever added. Each row is one event:
+
+  | Event | Meaning |
+  |---|---|
+  | `started` | A name not used before became the current cycle. |
+  | `returned` | A name used before became current again; it held nothing. |
+  | `returned-archived` | The same, and what it held was archived first. |
+  | `archived` | A cycle that was not current was archived on request. The current cycle did not change. |
+
+  - Changing `name` in `study.toml` is how the cycle is changed. The app
+    notices the next time the Participants page, the check page or the
+    history page is opened. While the name equals the copy's current one,
+    the RDM is not asked.
+  - If the cycles' folder is given another name in `study.toml`, the
+    history carries over: the RDM has none under the new name, this
+    computer has its copy, and the copy is put there.
+  - If the RDM cannot be reached when a row has to be added, the page says
+    so and nothing is changed. Looking at the history does not need the
+    RDM: if it does not answer, the page shows this computer's copy and
+    says so.
+- **Returning to a name used before always starts that cycle afresh.**
+  What it held is archived first. There is no choice to carry on from old
+  results: that keeps the app simple, and nothing is lost. Because a slip
+  in `study.toml` would otherwise archive a cycle at once, the admin is
+  asked to confirm first, in place of every admin page; changing the name
+  again backs out, and nothing has been touched. If the cycle's folder
+  holds nothing, here or on the RDM, the return is simply recorded.
+- **Archiving a cycle that is not current** is offered on the Cycle
+  history page, "Archive…" beside every cycle but the current one. The
+  admin has to type the cycle's name. It is refused while a data check is
+  running. It is recorded.
+- **Nothing a cycle made is thrown away.** Archiving puts the cycle's
+  folder, `cycles/<name>/`, into one zip:
+
+  ```
+  cycle-archive/<name>_<YYYYMMDD-HHMMSS>.zip
+  ```
+
+  First anything the RDM holds for the cycle that this computer lacks is
+  fetched. The zip is made on this computer and checked, copied to the
+  RDM, read back from the RDM and checked again. Only then is the cycle's
+  folder removed, here and on the RDM. If any step fails, or the RDM
+  cannot be reached, nothing is removed and nothing is recorded. An
+  archive is never overwritten.
+- **Clips are never archived.** The list of clips is (`segments.csv`: each
+  clip's video, frame numbers and timestamps, with the settings in
+  `design.toml`), and the clips can be cut again from it. Label files go
+  in the zip with everything else.
+- Archiving never touches the earlier set, which is not in the cycles'
+  folder. Getting something back is done by hand: unzip the archive into
+  the cycles' folder. The app does not restore.
+- The **Cycle history** page (`/cycles`, linked beside the cycle's name)
+  shows what this computer holds for each cycle, then every row of the
+  history, the most recent first, with the admin, the computer and the
+  archive's name.
+- **The admin's table is the current cycle.** One row for each
+  participant: whether its videos can be read, whether it is checked (only
+  in a complete check made with today's rules; in an unfinished check it
+  reads "Looked at"), and clean-up, clips, sharing and ratings, which all
+  read "Not yet". Approval has no column: it is for all participants at
+  once and is shown in the row of four steps.
+- **The earlier set is listed apart**, below the cycle: the participants
+  for which something was made before the four steps existed, with what
+  was read, the clips here and on the RDM, the ratings, and "View". The
+  pages "View" leads to (`/summary/<Pxx>`, `/generate/<Pxx>`,
+  `/upload/<Pxx>`) are the earlier set's and say so at the top.
+  Annotators' apps still fetch and label the earlier set.
+
+Not built: clean-up, approval and its log, clip generation for all
+participants in one go into the cycle's folders, sharing a cycle's clips,
+a data summary page for the cycle's reading (the check page shows the
+cycle's figures), and switching annotators to a cycle's clips.
 
 The admin home page is a table of all participants in the study folder,
 one row each, with the step each has reached.
@@ -897,6 +1180,12 @@ one row each, with the step each has reached.
   | Complete, or none yet | "Start a new check of all participants?" Yes / Cancel |
   | Running now | No question: the live progress |
 
+- **A running check can be stopped at any time** with "Stop the check" on
+  its page. It stops at the next file, within a few seconds: the files not
+  yet started are dropped, and the participant being read is left
+  unfinished. The participants already done are kept. The log says it was
+  stopped by the admin, and the check can be continued later. Closing the
+  app stops a check in the same way.
 - **Continue** keeps the participants already finished, redoes the one that
   was cut off from its start, then does the rest, in the same folder. The
   log records the restart.
@@ -913,14 +1202,42 @@ one row each, with the step each has reached.
 ### Where a check is kept
 
 ```
-data4annotation/_checks/<date and time started>/
-    rules.toml          the rules the check used
-    log.txt             every line of progress
-    summary.csv         one row for each participant
-    <Pxx>/videos.csv    one row for each video
+<cycles' folder>/cycles/<name>/checks/<date and time started>/
+    rules.json          the rules the check used
+    status.json         who is to be checked, who is done, and the summary:
+                        one set of figures for each finished participant
+    log.txt             every line of progress, with the time
+    <Pxx>/videos.csv    one row for each video of a participant
+    <Pxx>/videos.html   that participant's detailed summary, as a page
 ```
 
-The pages are drawn by the app from these files.
+The summary for a participant is: number of videos, number of frames,
+repeated timestamps, gaps over the limit, the longest step, and videos with
+no timestamps. It is kept inside `status.json`, under `results`, not in a
+file of its own. The pages are drawn by the app from these files. The same
+files are on the RDM, in the same place inside the cycles' folder.
+
+**The detailed summary** of a participant (`videos.html`) is the page
+`report.py` makes for the earlier set: every video in a table, the plots,
+and what each column means. The check writes one for each participant it
+finishes. For a check made before that was so, the page is made the first
+time it is asked for, from the reading the cycle kept; nothing is read from
+the RDM. It is about 2 MB a participant. **Each summary says what it
+belongs to**, at the top: the cycle, the check's ID, when the check started
+and the rules it used, so a page read on its own, or copied elsewhere, can
+be traced. A page made before this was so is made again the next time its
+link is clicked. The page `report.py` makes says "The earlier set. Not part
+of any cycle or check."
+
+**The current check** is the most recent one started in the cycle,
+finished or not. The Participants page names it under the cycle ("Current
+check: <date-time>"), with when it started, whether it is running, stopped
+before the end, complete, or complete but out of date, and how many
+participants it has done. Each participant it has finished has a "Details"
+link there, and on the check page, which opens that participant's detailed
+summary in a new tab (`/check/details/<Pxx>`). **Only the current check's
+summaries are offered.** Earlier checks stay on disk and in the list on the
+check page as a record; their detailed summaries are not shown in the app.
 
 ### What is checked, for each participant
 
@@ -964,9 +1281,10 @@ Pictures (reads the `.avi`, the slowest part):
    each participant folder: whether its videos can be read (directly in
    the video folder, in session subfolders, or none), when they were read
    on this computer, the clips on this computer, whether clips are on the
-   RDM, and who has ratings there. "Open" sets `subject` in `local.toml`
-   and goes to the data summary or the clips; it is refused while slow
-   work is under way for another participant. The admin's setup asks for
+   RDM, and who has ratings there. Above the table are the four steps and
+   where each stands. "View", shown only where something has been made,
+   is a link to that participant's own pages (the clips, or the data
+   summary); nothing is written to `local.toml` and nothing is started. The admin's setup asks for
    the study folder only. Asking the RDM took 43 s for 16 participants
    over the VPN, so the answer is saved in
    `data4annotation/participants.json` with its time and asked again only

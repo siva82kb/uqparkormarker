@@ -43,7 +43,7 @@ class Reset(unittest.TestCase):
         self.assertEqual(self.names(), ["recording.json.gz"])
         kept = self.root / "out" / "_archive" / "P99_20261119-120000" / "P99_ann_annotations.csv"
         self.assertTrue(kept.exists())
-        self.assertEqual(config.load_local()["rater"], "ann")
+        self.assertEqual(config.load_local()["name"], "ann")
 
     def test_recording_and_rater_go_only_when_asked(self):
         reset.apply(reset.plan("P99", recording=True, rater=True, now=NOW))

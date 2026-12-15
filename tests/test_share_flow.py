@@ -97,6 +97,7 @@ class Journey(unittest.TestCase):
         # ---- The admin's computer: set up, generate, upload ----
         self.on("generator")
         config.set_local("role", "admin")           # what admin.bat does
+        config.set_local("name", "Asha")           # asked once, on the admin's first page
         response, _ = self.get("/")
         self.assertTrue(self.goes_to(response).endswith("/setup"))
         _, page = self.get("/setup")
@@ -104,33 +105,34 @@ class Journey(unittest.TestCase):
 
         response = self.client.post("/setup", data={"folder": str(self.base / "nowhere")})
         self.assertIn("cannot be opened", response.get_data(as_text=True))
-        self.assertEqual(config.load_local(), {"role": "admin"})    # nothing was saved
+        self.assertEqual(config.load_local(), {"role": "admin", "name": "Asha"})    # nothing was saved
 
         response = self.client.post("/setup", data={"folder": str(self.source)})
-        self.assertEqual(config.load_local(), {"role": "admin", "source_dir": str(self.source)})
+        self.assertEqual(config.load_local(), {"role": "admin", "name": "Asha", "source_dir": str(self.source)})
         response, _ = self.get("/")                 # the admin's home: the table of participants
         self.assertTrue(self.goes_to(response).endswith("/participants"))
         _, page = self.get("/participants")
-        self.assertIn(f'value="{SUBJECT}"', page)
+        self.assertIn(f"<strong>{SUBJECT}</strong>", page)
         self.assertNotIn("Consent", page)                           # not a participant folder
-        response = self.client.post("/participants/open", data={"subject": SUBJECT})
-        self.assertEqual(config.load_local()["subject"], SUBJECT)
-        self.assertTrue(self.goes_to(response).endswith("/summary"))    # no clips yet: the data summary
+        self.assertNotIn(f'href="/participants/{SUBJECT}"', page)   # nothing made yet, so nothing to view
+        self.assertNotIn("subject", config.load_local())            # the admin has no one participant
 
         self.stand_in_clips()                       # generation itself is tested elsewhere
-        _, page = self.get("/generate")
+        _, page = self.get("/participants")
+        self.assertIn(f'href="/participants/{SUBJECT}"', page)      # now there is: "View"
+        _, page = self.get(f"/generate/{SUBJECT}")
         self.assertIn("Upload to RDM", page)
         self.assertIn("only on this computer", page)
 
-        self.client.post("/upload")
+        self.client.post(f"/upload/{SUBJECT}")
         self.assertEqual(self.wait_for_transfer("upload")["state"], "done")
         self.assertTrue(share.zip_path(self.share, SUBJECT).is_file())
-        _, page = self.get("/upload")
+        _, page = self.get(f"/upload/{SUBJECT}")
         self.assertIn("Clips shared", page)
-        _, page = self.get("/generate")
+        _, page = self.get(f"/generate/{SUBJECT}")
         self.assertNotIn("Upload to RDM", page)                     # the button is gone
         self.assertIn("the ones shared on the RDM", page)
-        self.client.post("/upload")                                 # pressing an old button changes nothing
+        self.client.post(f"/upload/{SUBJECT}")                      # pressing an old button changes nothing
         self.assertEqual(len(list(share.zip_path(self.share, SUBJECT).parent.glob("*.zip"))), 1)
 
         # ---- Second computer: a rater who has never run the app ----
@@ -152,7 +154,7 @@ class Journey(unittest.TestCase):
                          {"verdict": "free", "name": "ann_lee"})
         self.assertEqual(self.client.get("/signin/check?name= ?! ").get_json()["verdict"], "empty")
         self.client.post("/signin", data={"name": "Ann Lee"})
-        self.assertEqual(config.load_local()["rater"], "ann_lee")
+        self.assertEqual(config.load_local()["name"], "ann_lee")
 
         self.label_everything()
         page = self.finished()
@@ -173,13 +175,13 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.client.get("/signin/check?name=ann lee").get_json()["verdict"], "taken")
         response = self.client.post("/signin", data={"name": "ann lee"})
         self.assertIn("already in use", response.get_data(as_text=True))
-        self.assertNotIn("rater", config.load_local())
+        self.assertNotIn("name", config.load_local())
 
     def test_next_saves_both_labels_as_one_row(self):
         self.on("rater")
         config.set_local("source_dir", str(self.source))
         config.set_local("subject", SUBJECT)
-        config.set_local("rater", "ann")
+        config.set_local("name", "ann")
         self.stand_in_clips(n=3)
         _, page = self.get("/annotate")
         first = re.search(r'data-segment="(seg_\d+)"', page).group(1)
@@ -220,7 +222,7 @@ class Journey(unittest.TestCase):
         config.set_local("subject", SUBJECT)
         self.stand_in_clips(n=3)
         share.pack(self.share, SUBJECT)
-        config.set_local("rater", "ann")
+        config.set_local("name", "ann")
         local = lambda: sorted(p.name for p in clipset.folder(SUBJECT).glob("*_annotations*.csv"))
         on_rdm = lambda: sorted(p.name for p in (self.share / share.RATINGS).glob("*.csv"))
         dated = rf"^{SUBJECT}_ann_annotations_\d{{8}}-\d{{6}}\.csv$"
@@ -270,7 +272,7 @@ class Journey(unittest.TestCase):
         config.set_local("subject", SUBJECT)
         self.stand_in_clips()
         share.pack(self.share, SUBJECT)
-        config.set_local("rater", "ann")
+        config.set_local("name", "ann")
         self.label_everything()
         config.set_local("source_dir", str(self.base / "not connected"))    # the VPN drops
         page = self.finished()

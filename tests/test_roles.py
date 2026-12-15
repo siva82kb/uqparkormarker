@@ -14,7 +14,8 @@ from parkour.sampling import Segment
 
 STUDY = config.load_study()
 SUBJECT = "P99"
-ADMIN_PAGES = ("/participants", "/summary", "/generate", "/upload")
+ADMIN_PAGES = ("/participants", f"/participants/{SUBJECT}", f"/summary/{SUBJECT}",
+               f"/generate/{SUBJECT}", f"/generate/{SUBJECT}/status", f"/upload/{SUBJECT}")
 ANNOTATOR_PAGES = ("/fetch", "/signin", "/annotate", "/annotate/0", "/done", "/annotations")
 
 
@@ -40,7 +41,7 @@ class Roles(unittest.TestCase):
         config.set_local("source_dir", str(self.source))
         config.set_local("subject", SUBJECT)
         if rater:
-            config.set_local("rater", rater)
+            config.set_local("name", rater)
 
     def clips(self, n=3):
         rows = [Segment(f"seg_{i:04d}", "task_000_1.avi", 100 * i, 100 * i + 29,
@@ -69,7 +70,7 @@ class Roles(unittest.TestCase):
         self.clips()
         for address in ADMIN_PAGES:
             self.assertTrue(self.sent_home(self.get(address)[0]), address)
-        for address in ("/participants/open", "/summary/reread", "/generate", "/upload"):   # the buttons, pressed anyway
+        for address in ("/participants", f"/generate/{SUBJECT}", f"/upload/{SUBJECT}"):   # the buttons, pressed anyway
             response = self.client.post(address)
             self.assertTrue(self.sent_home(response), address)
         self.assertFalse(share.zip_path(self.share, SUBJECT).exists())  # nothing was uploaded
@@ -87,12 +88,23 @@ class Roles(unittest.TestCase):
         self.set_up()
         _, page = self.get("/docs")
         self.assertIn("Annotation summary", page)
-        self.assertNotIn("Data summary", page)
+        self.assertNotIn(">Participants<", page)
         config.set_local("role", "admin")
         _, page = self.get("/docs")
-        self.assertIn("Data summary", page)
+        self.assertIn(">Participants<", page)
         self.assertNotIn("Annotation summary", page)
         self.assertIn("Admin", page)
+        self.assertNotIn(SUBJECT, page)                 # the admin has no one participant
+
+    def test_the_admin_needs_no_participant_in_local_toml(self):
+        config.set_local("role", "admin")
+        config.set_local("source_dir", str(self.source))
+        self.clips()
+        self.assertEqual(self.get(f"/generate/{SUBJECT}")[0].status_code, 200)
+        self.assertNotIn("subject", config.load_local())
+        # A docs page with measurements asks which participant, until one is named.
+        _, page = self.get("/docs/timing-evidence")
+        self.assertIn("Which participant?", page)
 
     def test_an_annotator_is_told_when_nothing_is_ready(self):
         # Setting up while nothing is shared: said plainly, and nothing saved.
@@ -109,7 +121,7 @@ class Roles(unittest.TestCase):
         self.set_up(admin=True)
         self.assertTrue(self.get("/")[0].headers["Location"].endswith("/participants"))
         self.clips()
-        _, page = self.get("/generate")
+        _, page = self.get(f"/generate/{SUBJECT}")
         self.assertIn("Upload to RDM", page)
         self.assertNotIn("Annotate clips", page)
 

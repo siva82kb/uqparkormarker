@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from . import cycle_paths as paths
 from . import clipset, config, dataset, recording_store, share, shared_ratings
 
 FILE = "participants.json"  # what the RDM said, in data4annotation/
@@ -41,6 +42,46 @@ class Row:
     def usable(self) -> bool:
         """Can the app read this participant's videos?"""
         return self.layout == dataset.FLAT
+
+
+@dataclass
+class CycleRow:
+    """Where one participant stands in the current cycle (see cycle.py, cycle_paths.py)."""
+
+    name: str
+    layout: str
+    usable: bool
+    check: str                      # "done", "part" (done in a check not yet finished), "left_out" or "no"
+    result: dict | None             # its figures from the check, once checked
+    read_at: datetime | None        # when the cycle's reading of its videos was made
+
+
+def in_cycle(rows: list["Row"], source: Path, study: dict, last, counts: bool) -> list[CycleRow]:
+    """A cycle row for each participant. `last` is the most recent check, or
+    None; `counts` says whether it is complete and made with today's rules,
+    which is the only kind of check that counts as step 1."""
+    done = set(last.done) if last else set()
+    left_out = set(last.status["left_out"]) if last else set()
+    kept = paths.readings(study)
+    return [
+        CycleRow(
+            name=row.name,
+            layout=row.layout,
+            usable=row.usable,
+            check=("done" if counts else "part") if row.name in done
+                  else "left_out" if row.name in left_out and counts else "no",
+            result=last.status["results"].get(row.name) if row.name in done else None,
+            read_at=recording_store.saved_at(source / row.name, kept),
+        )
+        for row in rows
+    ]
+
+
+def earlier(rows: list["Row"]) -> list["Row"]:
+    """The participants for which something was made before the four steps
+    existed: videos read, clips cut or shared, ratings uploaded."""
+    return [row for row in rows
+            if row.read_at or row.clips != "none" or row.shared or row.raters]
 
 
 def overview(source: Path, share_folder: Path, fresh: bool = False) -> tuple[list[Row], datetime]:

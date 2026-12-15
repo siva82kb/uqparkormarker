@@ -27,6 +27,7 @@ class Progress:
 
 _cache: dict[Path, Recording] = {}
 _progress = Progress()
+_reading: Path | None = None        # the subject folder the background read is for
 _lock = threading.Lock()
 
 
@@ -72,14 +73,21 @@ def forget(subject_dir: Path) -> bool:
 
 def start(subject_dir: Path, utc_offset_hours: float) -> None:
     """Begin reading in the background, unless a read is already running."""
+    global _reading
     with _lock:
         if _progress.state == "running":
             return
+        _reading = Path(subject_dir)
         _set(state="running", done=0, total=0, error="",
              message="Listing the video folder…")
     threading.Thread(
         target=_run, args=(Path(subject_dir), utc_offset_hours), daemon=True
     ).start()
+
+
+def reading() -> Path | None:
+    """The subject folder of the background read now under way or last made."""
+    return _reading
 
 
 def snapshot() -> dict:

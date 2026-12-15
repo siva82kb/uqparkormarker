@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Data check{% endblock %}
+{% block page_class %}page-wide{% endblock %}
+{% block content %}
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · Cycle {{ cycle_name }} · Data check</p>
+<h1>Data check</h1>
+<p class="lead">
+  A check looks at every participant's videos under one set of rules and
+  writes down what it finds. Each check is kept under the date and time it
+  was started. None is ever deleted.
+</p>
+
+{% if refused %}
+<p class="outcome outcome-note">
+  <strong>The check was not started</strong>, because the app is in the middle of {{ refused }}.
+  Wait for that to finish, then try again.
+</p>
+{% endif %}
+
+{% if standing == 'running' %}
+<section>
+  <div class="section-head">
+    <h2>Running now: the check started {{ shown.started.strftime('%d %B %Y at %H:%M:%S').lstrip('0') }}</h2>
+    <form method="post" action="{{ url_for('check_stop') }}">
+      <button class="button button-quiet" type="submit" id="check-stop" {% if stopping %}disabled{% endif %}
+              data-busy="Stopping…">{{ 'Stopping…' if stopping else 'Stop the check' }}</button>
+    </form>
+  </div>
+  <p class="note">
+    You can leave this page and come back. "Stop the check" stops it at the
+    next file, which takes a few seconds. The participants already done are
+    kept, and the check can be continued later from the one it was on. If the
+    app is closed, the check stops in the same way.
+  </p>
+</section>
+{% else %}
+<section class="ask">
+  {% if standing == 'stopped' %}
+  <h2>The last check did not finish</h2>
+  <p class="note">
+    The check started {{ last.started.strftime('%d %B %Y at %H:%M').lstrip('0') }} stopped
+    {% if last.subjects is none %}before it had looked at the study folder.
+    {% else %}after {{ last.done | length }} of {{ last.subjects | length }} participants.{% endif %}
+    Continue it, or start a new one?
+  </p>
+  {% elif standing == 'stopped_rules' %}
+  <h2>The last check did not finish, and the rules have changed since</h2>
+  <p class="note">
+    The check started {{ last.started.strftime('%d %B %Y at %H:%M').lstrip('0') }} was made
+    under other rules, so it cannot be continued. Start a new one?
+  </p>
+  {% elif standing == 'complete' %}
+  <h2>Start a new check of all participants?</h2>
+  <p class="note">
+    The last check finished on {{ last.finished_at.strftime('%d %B %Y at %H:%M').lstrip('0') }}.
+    {% if out_of_date %}<strong>The rules have changed since then.</strong>{% endif %}
+  </p>
+  {% else %}
+  <h2>Start a check of all participants?</h2>
+  <p class="note">No check has been made yet.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('check_page') }}" class="ask-form">
+    <label class="tick">
+      <input type="checkbox" name="read_again" value="1">
+      Read everything again from the RDM
+      <span class="dim">(for a new check: slow. Without this, files already read on this computer are used.)</span>
+    </label>
+    <div class="hero-buttons">
+      {% if standing == 'stopped' %}
+      <button class="button" type="submit" name="choice" value="continue">Continue the last check</button>
+      <button class="button button-quiet" type="submit" name="choice" value="new">Start a new one</button>
+      {% else %}
+      <button class="button" type="submit" name="choice" value="new">Yes, start a new check</button>
+      {% endif %}
+      <a class="button button-quiet" href="{{ url_for('participants_page') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if shown %}
+<section>
+  <h2>{% if standing == 'running' %}Progress{% else %}The check started {{ shown.started.strftime('%d %B %Y at %H:%M:%S').lstrip('0') }}{% endif %}</h2>
+  <dl class="facts">
+    <div><dt>State</dt><dd id="check-state">
+      {% if standing == 'running' and shown.stamp == last.stamp %}{{ 'Stopping' if stopping else 'Running' }}
+      {% elif shown.finished %}Finished {{ shown.finished_at.strftime('%d %B %Y at %H:%M').lstrip('0') }}
+      {% else %}Stopped before the end{% endif %}</dd></div>
+    <div><dt>Participants done</dt><dd id="check-done">{{ shown.done | length }} of {{ shown.subjects | length if shown.subjects is not none else '…' }}</dd></div>
+    <div><dt>Rules</dt><dd>{% for name, value in shown.rules.items() %}{{ name }} = {{ value }}{{ ', ' if not loop.last }}{% endfor %}</dd></div>
+    <div><dt>Files</dt><dd>{{ 'Everything read again from the RDM' if shown.status.read_again else 'Files already read on this computer are used' }}</dd></div>
+    <div><dt>Kept on this computer in</dt><dd class="path">{{ shown.folder }}</dd></div>
+    <div><dt>Copied to the RDM in</dt><dd class="path">{{ on_rdm }}</dd></div>
+  </dl>
+
+  {% if shown.done %}
+  <div class="table-scroll">
+  <table id="check-results">
+    <thead><tr><th>Participant</th><th class="num">Videos</th><th class="num">Frames</th>
+      <th class="num">Repeated timestamps</th><th class="num">Gaps</th><th class="num">Longest step</th></tr></thead>
+    <tbody>
+      {% for name in shown.done %}{% set r = shown.status.results[name] %}
+      <tr><td><strong>{{ name }}</strong>{% if shown.stamp == last.stamp %}
+          · <a class="link" href="{{ url_for('check_details', subject=name) }}" target="_blank" rel="noopener">Details</a>{% endif %}</td>
+        <td class="num">{{ r.videos }}</td><td class="num">{{ '{:,}'.format(r.frames) }}</td>
+        <td class="num">{{ '{:,}'.format(r.repeats) }}</td><td class="num">{{ '{:,}'.format(r.gaps) }}</td>
+        <td class="num">{{ '%.0f' | format(r.longest_step_ms) }} ms</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if shown.status.left_out %}
+  <p class="note">Left out: {% for name, why in shown.status.left_out.items() %}{{ name }} ({{ why }}){{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+  {% endif %}
+
+  <h2 class="log-title">Log</h2>
+  {# While a check runs, the script adds each new line as it is written and
+     keeps the last line in view; when the check ends it reloads the page. #}
+  <pre class="log" id="check-log"
+       {% if standing == 'running' and shown.stamp == last.stamp %}data-status-url="{{ url_for('check_status') }}" data-next="{{ lines | length }}"{% endif %}
+       aria-live="polite">{% for line in lines %}{{ line }}
+{% endfor %}</pre>
+</section>
+{% endif %}
+
+{% if checks | length > 1 or (checks and not shown) %}
+<section>
+  <h2>All checks</h2>
+  <table>
+    <thead><tr><th>Started</th><th>State</th><th class="num">Participants done</th><th></th></tr></thead>
+    <tbody>
+      {% for c in checks %}
+      <tr>
+        <td>{{ c.started.strftime('%d %B %Y, %H:%M:%S').lstrip('0') }}</td>
+        <td>{% if c.finished %}Finished{% elif standing == 'running' and loop.first %}Running{% else %}Stopped before the end{% endif %}</td>
+        <td class="num">{{ c.done | length }}{% if c.subjects is not none %} of {{ c.subjects | length }}{% endif %}</td>
+        <td class="num"><a class="link" href="{{ url_for('check_page', stamp=c.stamp) }}">Open</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

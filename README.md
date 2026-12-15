@@ -74,11 +74,20 @@ What happens next, for an annotator:
   the study team says the clips are shared.
 
 For the admin, the app opens on **Participants**: a table with one row for
-each participant folder in the study folder. It shows whether the videos can
-be read, whether they have been read on this computer, the clips on this
-computer, whether clips are shared on the RDM, and who has uploaded ratings.
-"Open" on a row makes that participant the one being worked on and goes to
-its data summary, or to its clips once they exist. Building the table means
+each participant folder in the study folder, showing where each stands in
+the current cycle: whether its videos can be read, whether it has been
+checked, and its clean-up, clips, sharing and ratings (all "Not yet" for
+now). Below it, **The earlier set** lists what was made before the four
+steps existed, which is what annotators are labelling; it is kept as it is.
+Above the table are the four steps every participant's data goes through,
+in order and for all participants together: **complete check, clean-up,
+admin approval, clip generation**. A step cannot start before the one
+before it is finished. Clean-up and approval are not built yet, so for now
+clips cannot be generated: the "Generate clips" button is off and says why.
+
+"View", in the earlier set, shows what was made for that participant: its
+clips, or its data summary. It starts nothing: videos are read by the data check ("Check"), not
+by opening a participant. Building the table means
 asking the RDM about every participant, which can take a minute, so the
 answer is saved; "Look again" asks afresh. Clicking the app's name in the
 title bar comes back to this table.
@@ -96,16 +105,20 @@ the RDM while this setting is on.
 
 Steps 1 to 3 are the admin's. Steps 4 and 5 are the annotator's.
 
-1. **Reads the videos, once.** The first time a participant is opened, a
-   progress bar shows while the frame timestamps of every video are read.
-   From the RDM this takes one to two minutes. The result is saved, so
-   later starts of the app do not read the videos again. The data summary
-   says when they were read, and has a "Read the videos again" link for
-   the rare case that the source files have changed.
+1. **Reads the videos, once.** The data check ("Check" on the Participants
+   page) reads the frame timestamps of every video of every participant.
+   It can be stopped at any time with "Stop the check" and continued
+   later; the participants already done are kept.
+   From the RDM this takes one to two minutes for each participant. The
+   result is saved, so later starts of the app do not read the videos
+   again. The data summary says when they were read. They are read again
+   only by a new check with "Read everything again" ticked.
 2. **Shows the data summary**: number of videos, recorded time, frame rate, a
    timeline of task and unlabelled video, problems found in the files, gaps,
    and the list of tasks.
-3. **Generates the clips.** "Generate clips" chooses random,
+3. **Generates the clips**, once the check, clean-up and admin approval are
+   done (for now this step is locked: see "Participants" above).
+   "Generate clips" chooses random,
    non-overlapping 1 s windows, 70% of them from task video and 30% from
    unlabelled video, and cuts each into an MP4 clip, showing
    progress. If the app is closed part-way, it carries on from the first
@@ -192,7 +205,8 @@ each arm, and where your file is.
 
 The title bar has two links: the summary for your role, and Docs.
 
-- **Data summary** (admin only): what was recorded for the participant.
+- **Participants** (admin only): the table of all participants. Each
+  participant's data summary and clips are reached from its row.
 - **Annotation summary** (annotators only): how many clips you have labelled, the count of
   each label for each arm, and where your file is. The button to start or continue
   annotating appears here once the clips are on this computer.
@@ -229,7 +243,63 @@ data4annotation/<subject>/
     <subject>_<rater>_annotations.csv                 labels in progress (no date)
     <subject>_<rater>_annotations_<date-time>.csv     saved labels; same name on the RDM
     ratings_uploaded.json   what was last uploaded to the shared folder
+
+data4annotation/Annotation-Parkour/      everything the cycles make (see below)
 ```
+
+**Cycles.** One pass through the four steps, for all participants, is a
+cycle. The current cycle is `name` under `[cycle]` in `study.toml`, and the
+Participants page shows it. Everything the cycles make is kept in one folder,
+"Annotation-Parkour" (also set there), which exists twice with the same
+layout: on this computer in `data4annotation/`, and on the RDM inside the
+study folder. It is separate from "ICORR27 Annotate", which holds the earlier
+set and is left as it is.
+
+```
+Annotation-Parkour/
+    cycles.csv                 the history of cycles
+    cycle-archive/             zips of archived cycles
+    cycles/<name>/             one folder for each cycle
+        checks/<date-time>/    the data checks
+        readings/<Pxx>/        the timestamps read from each participant's videos
+        clips/, ratings/       the clips and the annotators' results (not built yet)
+```
+
+- **The two copies are kept in step, both ways.** A file that one side
+  lacks is copied to it; if a file differs, the one changed more recently
+  wins; nothing is deleted. This happens as a data check runs, and on "Sync
+  now" on the Cycle history page. Clips are left out of it.
+- **A cycle can hold several data checks.** Each has its own dated folder
+  and none replaces another; only the most recent complete one counts.
+- **The current check** is the most recent one. The Participants page names
+  it, by the date and time it started, under the name of the cycle. Each
+  participant it has finished has a "Details" link, which opens that
+  participant's detailed summary: every video in a table, with the plots.
+  Only the current check's summaries are offered.
+- **One admin at a time.** While an admin runs a check or archives a cycle,
+  a lock on the RDM carries their name. Another admin's app says who is at
+  work and changes nothing. A lock left behind by a closed app can be taken
+  over after a few minutes, on purpose. The app asks for the admin's name
+  once, the first time.
+- **To start a new cycle,** change `name` in `study.toml` to a name not used
+  before.
+- **Returning to a name used before starts that cycle afresh.** What it
+  held is archived first. The app asks you to confirm, in case the name was
+  typed by mistake.
+- **Archiving a cycle that is not current.** On the Cycle history page,
+  "Archive…" beside a cycle, after you type its name.
+- **Nothing is thrown away.** An archive is one zip in `cycle-archive`,
+  named with the cycle and the date and time
+  (`final_20261215-141500.zip`). The cycle's folder is emptied, here and on
+  the RDM, only after the zip has been read back from the RDM and found
+  whole.
+- **Clips are not put in the zip.** The list of clips is, with each clip's
+  frame numbers and timestamps, so the clips can be cut again.
+- Every change of cycle and every archiving is a row in `cycles.csv`, with
+  the admin, the computer and the zip's name. The **Cycle history** page
+  shows it.
+- To get something back, unzip the archive into `Annotation-Parkour`. The
+  earlier set is never archived or removed this way.
 
 A label file has exactly one row per clip: `segment_id`, `right_label`,
 `left_label`, `rater`, `annotated_at`. If you change a clip's labels, its

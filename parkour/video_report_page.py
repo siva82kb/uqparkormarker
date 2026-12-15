@@ -15,6 +15,7 @@ PURPLE, GREY, LATE, RULE, GRID = "#51247a", "#9a948f", "#c0480a", "#6a6561", "#e
 SURPLUS_MS = 100        # a start surplus above this is marked
 
 STYLE = """
+.belongs { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid #51247a; background: #f5f1f8; }
 body { font: 14px/1.45 'Segoe UI', Roboto, sans-serif; margin: 28px auto; max-width: 1240px;
        padding: 0 20px; color: #2b2622; background: #fff; }
 h1 { font-size: 1.6rem; margin: 0 0 4px; color: #51247a; }
@@ -47,14 +48,17 @@ a { color: #51247a; }
 """
 
 
-def render(subject: str, rows: list[Row], made_at: str, limit_ms: float) -> str:
-    """The page. `limit_ms` is the step that counts as a gap (from study.toml)."""
+def render(subject: str, rows: list[Row], made_at: str, limit_ms: float, belongs_to: str = "") -> str:
+    """The page. `limit_ms` is the step that counts as a gap (from study.toml).
+    `belongs_to` says, in plain words, which check the page is part of; a page
+    must say, so that it can be read on its own."""
     usable = [r for r in rows if r.moving]
     marked = [r for r in usable if (r.start_surplus_ms or 0) > SURPLUS_MS]
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{escape(subject)} video report</title>
 <style>{STYLE}</style></head><body>
 <h1>{escape(subject)}: timestamps of every video</h1>
+<p class="belongs"><strong>{escape(belongs_to or "Not part of any check.")}</strong></p>
 <p class="dim">Made {escape(made_at)} from the timestamp files. Everything here is measured. Nothing is corrected.</p>
 
 <h2>What this page shows</h2>

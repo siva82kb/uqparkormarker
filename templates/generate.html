@@ -4,7 +4,7 @@
 {% block content %}
 {% set sampling = study.sampling %}
 {% set finished = clips | length > 0 %}
-<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · {% if finished %}Clips ready{% else %}Generating clips{% endif %}</p>
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · The earlier set · {% if finished %}Clips ready{% else %}Clips{% endif %}</p>
 <h1>{{ subject }}</h1>
 <div class="hero-row">
   <p class="lead">
@@ -14,13 +14,20 @@
   {% if finished %}
   <div class="hero-buttons">
     {% if standing == 'upload' %}
-    <form method="post" action="{{ url_for('upload_page') }}">
+    <form method="post" action="{{ url_for('upload_page', subject=subject) }}">
       <button class="button button-quiet" type="submit">Upload to RDM</button>
     </form>
     {% endif %}
   </div>
   {% endif %}
 </div>
+{% if locked %}
+<p class="outcome outcome-note">
+  <strong>Clip generation is locked.</strong> It is step 4, after the complete check,
+  clean-up and admin approval, for all participants together. This page shows the
+  clips made before; no more are being cut.
+</p>
+{% endif %}
 {% if finished %}
 {# How these clips stand against the shared folder on the RDM. #}
 <p class="sharing-note">
@@ -75,7 +82,7 @@
   </div>
   <div class="progress" id="progress" role="progressbar" aria-label="Clips cut"
        aria-valuemin="0" aria-valuemax="{{ progress.total }}" aria-valuenow="{{ progress.done }}"
-       data-status-url="{{ url_for('generate_status') }}"
+       data-status-url="{{ url_for('generate_status', subject=subject) }}"
        {# When cutting finishes, reload once to show the button and the list of clips. #}
        {% if not finished %}data-reload-when-done{% endif %}>
     <div class="progress-fill" id="progress-fill"
@@ -153,5 +160,8 @@
   </dl>
 </section>
 
-<p class="actions"><a class="link" href="{{ url_for('summary_page') }}">Back to the data summary</a></p>
+<p class="actions">
+  <a class="link" href="{{ url_for('summary_page', subject=subject) }}">Back to the data summary</a>
+  · <a class="link" href="{{ url_for('participants_page') }}">All participants</a>
+</p>
 {% endblock %}

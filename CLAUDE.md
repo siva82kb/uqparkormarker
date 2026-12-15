@@ -12,9 +12,21 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
 - Storage is plain CSV for the clip list and the labels. No database.
   Small notes the app keeps for itself (the saved reading of the videos,
   time spent, what was uploaded) are JSON files in the subject's folder.
-- The app never deletes clips or labels. Only `reset.py`, run by hand,
-  clears a subject, and it moves annotation files to
-  `data4annotation/_archive/` instead of deleting them.
+- The app never throws away anything a person or a cycle made. Only
+  `reset.py`, run by hand, clears a subject of the earlier set, and it
+  moves annotation files to `data4annotation/_archive/` instead of
+  deleting them. A cycle's files leave only by being archived
+  (`cycle_history._archive`): zipped into `cycle-archive/` in the
+  cycles' folder, read back from the RDM and checked, and only then
+  removed, here and on the RDM; and only for a cycle that is not
+  current, or on returning to one, after the admin has confirmed. Clips are the one thing left out of the zip, on purpose
+  (decided 2026-12-15): the clip list with frame numbers and timestamps
+  is archived and the clips can be cut again from it. Never remove a file
+  before its archive is known to be whole, and never overwrite an
+  archive. A sync (`mirror.py`) never deletes anything.
+- In `local.toml` the person's name is `name`, for both roles; `role`
+  says what they do. Do not add a name key per role. (`rater` was the old
+  key; `config.load_local` renames it once.)
 - Two roles (`parkour/roles.py`): the admin prepares the data and never
   annotates; annotators only fetch clips, annotate and upload. The role is
   `role = "admin"` in `local.toml`, written by `admin.bat`. Every route for
@@ -23,9 +35,49 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
 - The admin's home page is the table of participants
   (`parkour/participants.py`). What the RDM said for it is saved in
   `data4annotation/participants.json` and asked again only with "Look
-  again": asking takes most of a minute over the VPN. `subject` in
-  `local.toml` is the participant the admin has open, set by "Open".
-- The title bar links only to Data summary (admin), Annotation summary
+  again": asking takes most of a minute over the VPN.
+- The admin has no one participant. Every admin page names its
+  participant in its address (`/summary/Pxx`, `/generate/Pxx`,
+  `/upload/Pxx`, docs pages with `?participant=Pxx`) and gets it through
+  `_participant()` in `app.py`. Never read `subject` from `local.toml`
+  on an admin page. `subject` is for annotators only, for now.
+- The admin's pages for a participant show what has been made and start
+  nothing by being opened. They never read videos (the data check does),
+  and clips are cut only if `cycle.may_generate()` says so
+  (`parkour/cycle.py`): the check, clean-up and approval must be done
+  first, and the last two are not built, so generation is locked for now.
+  Do not add a way round this.
+- Two sets of material, never mixed. The *earlier set* (made before the
+  four steps) lives in `data4annotation/<Pxx>/` and the `[share]` folder;
+  it is what annotators label and it is never changed. What a *cycle*
+  makes lives in the cycles' folder (`[cycle] folder` in `study.toml`,
+  "Annotation-Parkour"), which has the same layout on this computer
+  (`data4annotation/Annotation-Parkour/`) and on the RDM: `cycles.csv`,
+  `cycle-archive/`, `cycles/<name>/{checks,readings,clips,ratings}`. Take
+  every such path from `parkour/cycle_paths.py`; never from
+  `clipset.folder`, and never write cycle material into the `[share]`
+  folder. The admin's table shows the cycle; the earlier set is listed
+  below it.
+- The two copies of the cycles' folder are kept in step both ways by
+  `mirror.sync` (through `cycle_history.sync`, which first sets aside a
+  cycle folder that was archived elsewhere). Newer wins; nothing is
+  deleted; clips, the history and the lock are left out. Anything that
+  makes files for a cycle works on this computer's copy and then syncs.
+- One admin works in the cycles' folder at a time: `admin_lock.py`,
+  `_admin.lock` on the RDM, with the admin's name (`name` in
+  `local.toml`, asked once). Anything that changes the cycles' folder must
+  take it and give it back (`cycle_history._locked`, `check_job.start`).
+  A lock is taken over only when abandoned and only on the admin's say.
+- The current cycle is `[cycle] name` in `study.toml`. Changing it is
+  noticed by `cycle_history.note()`, called through `_cycle_settled` in
+  `app.py`, which every admin page that shows cycle material must call
+  first. A new name starts a cycle. A name used before is returned to and
+  ALWAYS starts afresh, after archiving what it held; the admin confirms
+  first, as a guard against a slip, but there is no choice to keep old
+  results. Every change and every archiving is a row in `cycles.csv`
+  (admin, computer, zip). Admin pages that show cycle material name the
+  cycle.
+- The title bar links only to Participants (admin), Annotation summary
   (annotators) and Docs.
   Steps of normal use (generating, annotating) get no link there; pages
   offer them as buttons when they are available. Anything that explains
@@ -167,12 +219,38 @@ the sync to the sensors remain to be done.
   have as many changed pixels, so they are different pictures. There the
   frames were waiting and the stamps are late. Do not state this for other
   videos or participants until the data check has looked at them.
+- **Clip generation is the last and costly step** (said 2026-12-15): done
+  once, for all participants, only after every participant has been
+  through steps 1 to 3. Annotators will then be pointed at the cycle whose
+  clips they label, and their ratings go in that cycle's folder.
+- **The four steps (agreed 2026-12-15; not built).** Complete check,
+  clean-up, admin approval, clip generation: strictly in that order, and
+  always for all participants together, never one alone. Only the most
+  recent complete check counts. A participant added later gets the most
+  recent complete cycle applied. The admin approves and the name is
+  logged. What a cycle makes goes in the cycles' folder; never change,
+  move or delete what was made before. Clean-up is not defined yet: do not build it, or anything that
+  depends on what it is, before the user says what it covers. `PLAN.md`
+  section 11.
 - **Roles and the data check (agreed 2026-12-15; roles built, check not).** `PLAN.md`
   section 11. An admin checks the data, then makes and shares clips;
   annotators only annotate. A check is always all participants under one
   set of rules, from one Check button, kept in a dated folder under
-  `data4annotation/_checks/`. Never offer a check of one participant
+  `cycles/<name>/checks/` in the cycles' folder. Never offer a check of one participant
   alone. Do not start the long run on the RDM until the user says so.
+- **The current check and its summaries.** The current check is the most
+  recent one started in the cycle. Admin pages that show check results
+  name it by its date-time ID. Each participant it has finished has a
+  detailed summary page (`<Pxx>/videos.html` in the check's folder,
+  written by the check, or made on first request from the cycle's
+  reading: `check_job.details`). Offer only the current check's
+  summaries in the app, never an earlier check's. Each summary page
+  says at its top which cycle and check it belongs to, and the rules.
+- **Steps 2 to 4 belong to a check ID** (agreed 2026-12-15). When
+  clean-up, approval and clip generation are built, each must record the
+  ID of the check it was made against, refuse to run if the steps before
+  it belong to another check, and name the ID on its pages. A new check
+  resets the later steps. `PLAN.md` section 11, `parkour/cycle.py`.
 - **Report on a subject's videos.** `report.py`, run by hand, writes
   `data4annotation/<subject>/report/videos.csv` and `videos.html`
   (`parkour/video_report.py`, `video_report_page.py`): for each video, the

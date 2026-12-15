@@ -8,8 +8,10 @@ from pathlib import Path
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
-from parkour import (annotations, clipset, config, dataset, devreload, docs, extract, fmt,
+from parkour import (admin_lock, annotations, check, check_job, clipset, config, cycle, cycle_history, dataset, devreload, docs, extract, fmt,
                      instance, loader, participants, roles, share, shared_ratings, summary, timing_report, transfer)
+
+from parkour import cycle_paths as paths
 
 app = Flask(__name__)
 app.add_template_filter(fmt.duration, "duration")
@@ -20,10 +22,13 @@ app.add_template_filter(fmt.clip_number, "clip_number")
 
 @app.context_processor
 def _who():
-    """Every page can show who is signed in and which subject is open."""
+    """Every page can show who is signed in. An annotator works on one
+    participant (`subject` in local.toml) and sees its name; the admin has no
+    one participant, so each of the admin's pages names its own."""
     local = config.load_local() or {}
-    return {"rater": local.get("rater"), "open_subject": local.get("subject"),
-            "is_admin": roles.is_admin(local)}
+    admin = roles.is_admin(local)
+    return {"rater": local.get("name"), "is_admin": admin,
+            "open_subject": None if admin else local.get("subject")}
 
 
 def only(role: str):
@@ -60,7 +65,8 @@ def whoami():
 
 
 def _setup():
-    """(local settings, study settings, subject's source folder), or None."""
+    """For an annotator: (local settings, study settings, the source folder
+    of the participant named in local.toml), or None if not set up."""
     local = config.load_local()
     if not (local and local.get("source_dir") and local.get("subject")):
         return None
@@ -75,13 +81,99 @@ def _recording(setup):
         return recording, None
     loader.start(subject_dir, study["source"]["utc_offset_hours"])
     return None, render_template(
-        "loading.html", subject=local["subject"], source=subject_dir,
+        "loading.html", subject=subject_dir.name, source=subject_dir,
         progress=loader.snapshot(),
     )
 
 
 def _is_set_up(local: dict | None) -> bool:
+    """Is an annotator's computer set up: study folder and participant?"""
     return bool(local and local.get("source_dir") and local.get("subject"))
+
+
+def _participant(subject: str):
+    """For the admin's pages, which name their participant in the address.
+
+    Returns ((local settings, study settings, the participant's source
+    folder), None), or (None, where to go instead). A name that is not a
+    participant whose videos the app can read is "not found".
+    """
+    local = config.load_local()
+    if not local.get("source_dir"):
+        return None, redirect(url_for("setup_page"))
+    study = config.load_study()
+    try:
+        row = participants.find(Path(local["source_dir"]), share.root(local, study), subject)
+    except share.Unreachable:
+        return None, render_template("unreachable.html", folder=local["source_dir"])
+    if row is None or not row.usable:
+        abort(404)
+    return (local, study, Path(local["source_dir"]) / subject), None
+
+
+def _busy_elsewhere(subject: str) -> bool:
+    """Is slow work under way that is not for this participant? One slow job
+    runs at a time, so a second one must wait."""
+    return bool(instance.busy()) and instance.busy_for() != subject
+
+
+def _wait_your_turn(subject: str):
+    """Back to the table, which says why this participant was not started."""
+    return redirect(url_for("participants_page", refused=subject))
+
+
+def _nothing_yet(subject: str):
+    """Back to the table, which says there is nothing to look at for this
+    participant yet. The admin's pages show what has been made; they do not
+    read videos themselves. That is the data check's job (parkour/cycle.py)."""
+    return redirect(url_for("participants_page", not_yet=subject))
+
+
+def _may_generate(study: dict) -> bool:
+    return cycle.may_generate(study, check_job.running() is not None)
+
+
+def _cycle_settled(local: dict, study: dict):
+    """What every admin page that shows cycle material does first. None when
+    all is in order. Otherwise the page to show in its place:
+
+    - the admin's name has not been given yet (it goes on the lock and in
+      the history);
+    - the RDM is out of reach, or another admin is at work, and the cycle in
+      study.toml has changed, so the history cannot be brought up to date;
+    - a cycle used before was returned to, which archives what it holds:
+      the admin is asked to confirm (cycle_history).
+    """
+    if not local.get("name"):
+        return redirect(url_for("admin_name_page"))
+    source = Path(local["source_dir"])
+    try:
+        if cycle_history.note(study, source, local["name"]) == "confirm":
+            name = paths.name(study)
+            return render_template("cycle_return.html", name=name, held=cycle_history.holding(study, name),
+                                   archive_dir=f"{study['cycle']['folder']}/{paths.ARCHIVE_DIR}")
+    except share.Unreachable:
+        return render_template("unreachable.html", folder=local["source_dir"])
+    except admin_lock.Held as held:
+        return render_template("admin_at_work.html", lock=held.lock, wanted="change the cycle")
+    return None
+
+
+@app.route("/admin/name", methods=["GET", "POST"])
+@only(roles.ADMIN)
+def admin_name_page():
+    """Ask the admin's name once and keep it in local.toml, as `name`: the
+    same line an annotator's name is kept in, since `role` already says what
+    the person does. It is written on the admin lock and in the history of
+    cycles, so that others can see who did what."""
+    local = config.load_local()
+    if local.get("name"):
+        return redirect(url_for("home"))
+    typed = request.form.get("name", "").strip()
+    if request.method == "POST" and typed:
+        config.set_local("name", typed[:60])
+        return redirect(url_for("home"))
+    return render_template("admin_name.html", typed=typed, missing=request.method == "POST")
 
 
 @app.route("/")
@@ -102,7 +194,7 @@ def home():
     if state == "complete":
         # The rater's name is asked only now, when labelling is about to
         # start; nothing before this needs it.
-        return redirect(url_for("annotate_page" if local.get("rater") else "signin_page"))
+        return redirect(url_for("annotate_page" if local.get("name") else "signin_page"))
     if state == "partial":
         return render_template("not_ready.html", subject=subject)
     try:
@@ -176,31 +268,201 @@ def participants_page():
         return render_template("unreachable.html", folder=local["source_dir"])
     if request.method == "POST":
         return redirect(url_for("participants_page"))       # so a reload does not ask again
-    return render_template("participants.html", rows=rows, asked_at=asked_at,
-                           current=local.get("subject"), busy=instance.busy(),
-                           refused=request.args.get("refused"))
+    study = config.load_study()
+    if (unsettled := _cycle_settled(local, study)) is not None:
+        return unsettled
+    last = check.latest()
+    counts = cycle.check_done(study, check_job.running() is not None)
+    return render_template("participants.html", asked_at=asked_at,
+                           rows=participants.in_cycle(rows, Path(local["source_dir"]), study, last, counts),
+                           earlier=participants.earlier(rows),
+                           cycle_name=paths.name(study), cycles_folder=study["cycle"]["folder"],
+                           returned=request.args.get("returned"),
+                           busy=instance.busy(), busy_for=instance.busy_for(),
+                           steps=cycle.steps(study, check_job.running() is not None),
+                           not_yet=request.args.get("not_yet"),
+                           refused=request.args.get("refused"),
+                           check_standing=check.standing(study, check_job.running() is not None),
+                           last_check=check.latest(), check_out_of_date=check.out_of_date(study))
 
 
-@app.route("/participants/open", methods=["POST"])
+@app.route("/participants/<subject>")
 @only(roles.ADMIN)
-def participants_open():
-    """Make a participant the one the admin is working on, and open it. Not
-    while slow work is under way for another participant."""
-    local = config.load_local()
-    name = request.form.get("subject", "")
+def participant_page(subject: str):
+    """Where "View" leads: the participant's clips if some have been planned,
+    else its data summary. Nothing is remembered: the address says which
+    participant a page is about."""
+    page = "summary_page" if clipset.state(subject) == "none" else "generate_page"
+    return redirect(url_for(page, subject=subject))
+
+
+@app.route("/cycles")
+@only(roles.ADMIN)
+def cycles_page():
+    """The history of cycles, and what this computer holds for each."""
+    local, study = config.load_local(), config.load_study()
     if not local.get("source_dir"):
         return redirect(url_for("setup_page"))
-    if name != local.get("subject"):
-        if instance.busy():
-            return redirect(url_for("participants_page", refused=name))
-        try:
-            row = participants.find(Path(local["source_dir"]), share.root(local, config.load_study()), name)
-        except share.Unreachable:
+    if (unsettled := _cycle_settled(local, study)) is not None:
+        return unsettled
+    # Looking at the history does not need the RDM: if it does not answer,
+    # the copy on this computer is shown, and the page says so.
+    try:
+        entries, from_copy = cycle_history.entries(study, Path(local["source_dir"])), False
+    except share.Unreachable:
+        entries, from_copy = cycle_history.entries(study, None), True
+    held = cycle_history.holdings(study)
+    asked = request.args.get("archive")         # a cycle the admin asked to archive
+    return render_template("cycles.html", entries=entries, holdings=held, name=paths.name(study),
+                           asked=next((h for h in held if h.name == asked and not h.current and not h.empty), None),
+                           wrong_name=bool(request.args.get("wrong")), from_copy=from_copy,
+                           busy=bool(request.args.get("busy")), synced=request.args.get("synced"),
+                           synced_at=cycle_history.synced_at(study),
+                           folder=study["cycle"]["folder"], kept_here=paths.local_home(study),
+                           archive_dir=f"{study['cycle']['folder']}/{paths.ARCHIVE_DIR}")
+
+
+def _cycle_work(work, done_page: str = "cycles_page", **said):
+    """Do something that changes the cycles' folder, and say what came of it:
+    the RDM out of reach, another admin at work, or on to `done_page`."""
+    local = config.load_local()
+    try:
+        result = work(config.load_study(), Path(local["source_dir"]), local.get("name", ""))
+    except share.Unreachable:
+        return render_template("unreachable.html", folder=local["source_dir"])
+    except admin_lock.Held as held:
+        return render_template("admin_at_work.html", lock=held.lock, wanted=said.get("wanted", "do this"))
+    return redirect(url_for(done_page, **{k: v(result) for k, v in said.get("tell", {}).items()}))
+
+
+@app.route("/cycles/return", methods=["POST"])
+@only(roles.ADMIN)
+def cycles_return():
+    """The admin has confirmed returning to a cycle used before: what it
+    holds is archived, and the cycle starts afresh."""
+    return _cycle_work(cycle_history.return_to, "participants_page", wanted="return to the cycle",
+                       tell={"returned": lambda zip_name: zip_name or "nothing"})
+
+
+@app.route("/cycles/archive", methods=["POST"])
+@only(roles.ADMIN)
+def cycles_archive():
+    """Archive a cycle that is not the current one. The cycle's name has to
+    be typed, as a check against a slip."""
+    name = request.form.get("name", "")
+    if request.form.get("typed", "").strip() != name:
+        return redirect(url_for("cycles_page", archive=name, wrong=1))
+    if check_job.running() is not None:
+        return redirect(url_for("cycles_page", busy=1))
+    return _cycle_work(lambda study, source, admin: cycle_history.archive(study, source, admin, name),
+                       wanted="archive the cycle")
+
+
+@app.route("/cycles/sync", methods=["POST"])
+@only(roles.ADMIN)
+def cycles_sync():
+    """Carry what is new between the cycles' folder here and on the RDM."""
+    if check_job.running() is not None:         # the check syncs as it goes
+        return redirect(url_for("cycles_page", busy=1))
+    return _cycle_work(lambda study, source, admin: cycle_history.sync(study, source),
+                       wanted="sync", tell={"synced": lambda carried: f"{carried.up} up, {carried.down} down"})
+
+
+# ---- The data check: every participant, under one set of rules ----
+
+@app.route("/check", methods=["GET", "POST"])
+@app.route("/check/<stamp>")
+@only(roles.ADMIN)
+def check_page(stamp: str | None = None):
+    """GET: what the Check button leads to. It shows the check that is
+    running, or asks what to do: continue the last check if it was cut off,
+    or start a new one. With a date and time, it shows that check.
+    POST: the answer. `choice` is "continue" or "new"."""
+    local, study = config.load_local(), config.load_study()
+    if not local.get("source_dir"):
+        return redirect(url_for("setup_page"))
+    if (unsettled := _cycle_settled(local, study)) is not None:
+        return unsettled
+    standing = check.standing(study, check_job.running() is not None)
+
+    if request.method == "POST":
+        choice = request.form.get("choice")
+        if standing == "running":
+            return redirect(url_for("check_page"))
+        if other := instance.busy():            # reading videos, generating or uploading
+            return redirect(url_for("check_page", refused=other))
+        if not share.reachable(Path(local["source_dir"])):
             return render_template("unreachable.html", folder=local["source_dir"])
-        if row is None or not row.usable:
+        if choice not in ("continue", "new") or (choice == "continue" and standing != "stopped"):
             abort(400)
-        config.set_local("subject", name)
-    return redirect(url_for("summary_page" if clipset.state(name) == "none" else "generate_page"))
+        # One admin works in the cycles' folder at a time (admin_lock). Look
+        # before a new check's folder is made, so that none is left empty.
+        take_over = bool(request.form.get("take_over"))
+        try:
+            held = admin_lock.read(paths.rdm_home(local["source_dir"], study))
+            if held and not held.is_mine(local["name"]) and not (held.abandoned and take_over):
+                raise admin_lock.Held(held)
+            chosen = check.latest() if choice == "continue" else check.new(
+                study, read_again=bool(request.form.get("read_again")))
+            check_job.start(chosen, Path(local["source_dir"]), share.root(local, study), study,
+                            admin=local["name"], take_over=take_over)
+        except admin_lock.Held as at_work:
+            return render_template("admin_at_work.html", lock=at_work.lock, wanted="start a check",
+                                   retry=url_for("check_page"), choice=choice,
+                                   read_again=request.form.get("read_again"))
+        except OSError:
+            return render_template("unreachable.html", folder=local["source_dir"])
+        return redirect(url_for("check_page"))
+
+    checks = check.every()
+    last = checks[0] if checks else None
+    shown = check.find(stamp) if stamp else last
+    if stamp and shown is None:
+        abort(404)
+    return render_template(
+        "check.html", standing=standing, last=last, shown=shown, checks=checks,
+        stopping=check_job.stopping(),
+        on_rdm=(f"{study['cycle']['folder']}/{paths.CYCLES_DIR}/{paths.name(study)}/"
+                f"{paths.CHECKS_DIR}/{shown.stamp}") if shown else None,
+        cycle_name=paths.name(study),
+        lines=shown.lines() if shown else [], out_of_date=check.out_of_date(study),
+        refused=request.args.get("refused"))
+
+
+@app.route("/check/details/<subject>")
+@only(roles.ADMIN)
+def check_details(subject: str):
+    """A participant's detailed summary from the current check: the most
+    recent one. Summaries of earlier checks are not offered."""
+    local, study = config.load_local(), config.load_study()
+    current = check.latest()
+    file = check_job.details(current, Path(local["source_dir"]), subject, study) if current else None
+    if file is None:
+        abort(404)
+    return send_file(file, mimetype="text/html", max_age=0)
+
+
+@app.route("/check/stop", methods=["POST"])
+@only(roles.ADMIN)
+def check_stop():
+    """Stop the check that is running. It stops at the next file; the
+    participants already done are kept and the check can be continued."""
+    check_job.stop()
+    return redirect(url_for("check_page"))
+
+
+@app.route("/check/status")
+@only(roles.ADMIN)
+def check_status():
+    """For the check page while a check runs: the log lines from `from` on."""
+    current = check_job.running() or check.latest()
+    if current is None:
+        return jsonify(running=False, lines=[], next=0, done="")
+    start = request.args.get("from", 0, type=int)
+    lines = current.lines(start)
+    total = len(current.subjects) if current.subjects is not None else "…"
+    return jsonify(running=check_job.running() is not None, stopping=check_job.stopping(),
+                   lines=lines, next=start + len(lines), done=f"{len(current.done)} of {total}")
 
 
 @app.route("/fetch", methods=["GET", "POST"])
@@ -224,34 +486,40 @@ def fetch_page():
                            progress=progress, status_url=url_for("transfer_status", kind="download"))
 
 
-@app.route("/upload", methods=["GET", "POST"])
+@app.route("/upload/<subject>", methods=["GET", "POST"])
 @only(roles.ADMIN)
-def upload_page():
+def upload_page(subject: str):
     """POST puts this computer's clips on the RDM as a zip. GET shows how far
     it has got."""
-    local = config.load_local()
-    if not _is_set_up(local) or clipset.state(local["subject"]) != "complete":
-        return redirect(url_for("home"))
-    study, subject = config.load_study(), local["subject"]
+    found, elsewhere = _participant(subject)
+    if found is None:
+        return elsewhere
+    local, study, _ = found
+    if clipset.state(subject) != "complete":
+        return redirect(url_for("participant_page", subject=subject))
     if request.method == "POST":
+        if _busy_elsewhere(subject):
+            return _wait_your_turn(subject)
         folder = share.root(local, study)
         if share.standing(folder, subject, bool(local.get("clip_limit"))) == "upload":
             def upload(report):
                 share.pack(folder, subject, report)
                 participants.note_shared(subject)       # the admin's table shows it at once
             transfer.start("upload", subject, upload)
-        return redirect(url_for("upload_page"))
+        return redirect(url_for("upload_page", subject=subject))
     progress = transfer.snapshot("upload", subject)
     if progress["state"] == "idle":
-        return redirect(url_for("generate_page"))
-    return render_template("transfer.html", kind="upload", subject=subject,
-                           progress=progress, status_url=url_for("transfer_status", kind="upload"))
+        return redirect(url_for("generate_page", subject=subject))
+    return render_template("transfer.html", kind="upload", subject=subject, progress=progress,
+                           status_url=url_for("transfer_status", kind="upload", subject=subject))
 
 
 @app.route("/transfer/<kind>/status")
 def transfer_status(kind: str):
-    local = config.load_local()
-    return jsonify(transfer.snapshot(kind, local["subject"]) if _is_set_up(local) else {})
+    """An annotator's download is for the participant in local.toml; the
+    admin's upload names its participant in the address."""
+    subject = request.args.get("subject") or (config.load_local() or {}).get("subject")
+    return jsonify(transfer.snapshot(kind, subject) if subject else {})
 
 
 @app.route("/signin", methods=["GET", "POST"])
@@ -260,13 +528,13 @@ def signin_page():
     """Ask the rater's name once, when the clips are ready, and keep it in
     local.toml."""
     local = config.load_local()
-    if (local is None or local.get("rater")
+    if (local is None or local.get("name")
             or clipset.state(local["subject"]) != "complete"):
         return redirect(url_for("home"))
     typed = request.form.get("name", "")
     verdict = _name_verdict(local, typed) if request.method == "POST" else None
     if verdict in ("free", "unchecked"):
-        config.set_local("rater", annotations.clean_name(typed))
+        config.set_local("name", annotations.clean_name(typed))
         return redirect(url_for("home"))
     return render_template("signin.html", typed=typed, verdict=verdict)
 
@@ -294,33 +562,28 @@ def signin_check():
     return jsonify(verdict=verdict, name=annotations.clean_name(typed))
 
 
-@app.route("/summary")
+@app.route("/summary/<subject>")
 @only(roles.ADMIN)
-def summary_page():
-    """The data summary, or a progress page while the videos are being read."""
-    if (setup := _setup()) is None:
-        return redirect(url_for("home"))
-    local, study, _ = setup
-    recording, waiting = _recording(setup)
+def summary_page(subject: str):
+    """The data summary of a participant whose videos have been read. This
+    page reads nothing itself: videos are read by the data check, for all
+    participants together."""
+    found, elsewhere = _participant(subject)
+    if found is None:
+        return elsewhere
+    local, study, subject_dir = found
+    recording = loader.cached(subject_dir)
     if recording is None:
-        return waiting
+        return _nothing_yet(subject)
     return render_template(
         "summary.html",
-        subject=local["subject"],
+        subject=subject,
         summary=summary.build(recording.videos, study, recording.missing),
         read_at=recording.read_at,
         study=study,
-        clip_state=clipset.state(local["subject"]),
+        clip_state=clipset.state(subject),
+        may_generate=_may_generate(study),
     )
-
-
-@app.route("/summary/reread", methods=["POST"])
-@only(roles.ADMIN)
-def summary_reread():
-    """Throw away the saved read of the videos; the summary then reads again."""
-    if (setup := _setup()) is not None:
-        loader.forget(setup[2])
-    return redirect(url_for("summary_page"))
 
 
 @app.route("/summary/status")
@@ -328,14 +591,17 @@ def summary_status():
     return jsonify(loader.snapshot())
 
 
-@app.route("/generate", methods=["GET", "POST"])
+@app.route("/generate/<subject>", methods=["GET", "POST"])
 @only(roles.ADMIN)
-def generate_page():
-    """POST starts cutting clips. GET shows progress, resuming if interrupted."""
-    if (setup := _setup()) is None:
-        return redirect(url_for("home"))
-    local, study, subject_dir = setup
-    subject = local["subject"]
+def generate_page(subject: str):
+    """The participant's clips. POST starts cutting them and GET resumes an
+    interrupted run, but only once the three steps before clip generation are
+    done (parkour/cycle.py). Until then the page shows what exists and starts
+    nothing."""
+    found, elsewhere = _participant(subject)
+    if found is None:
+        return elsewhere
+    local, study, subject_dir = found
 
     differences = clipset.design_differences(subject, study)
     if differences:
@@ -343,14 +609,17 @@ def generate_page():
             "mismatch.html", differences=differences, folder=clipset.folder(subject)
         )
 
-    posted = request.method == "POST"
+    allowed = _may_generate(study)
+    posted = request.method == "POST" and allowed
     state = clipset.state(subject)
     if state == "none" and not posted and extract.snapshot(subject)["state"] == "idle":
-        return redirect(url_for("summary_page"))    # nothing started yet
-    if state != "complete":
+        return redirect(url_for("summary_page", subject=subject))    # nothing started yet
+    if state != "complete" and allowed:
+        if _busy_elsewhere(subject):
+            return _wait_your_turn(subject)
         extract.ensure_running(subject, subject_dir, study)
     if posted:
-        return redirect(url_for("generate_page"))   # so a reload does not re-post
+        return redirect(url_for("generate_page", subject=subject))   # so a reload does not re-post
     # Once every clip is cut, the page also lists the clips and offers to go on.
     clips = clipset.read_segments(subject) if state == "complete" else []
     return render_template(
@@ -361,6 +630,7 @@ def generate_page():
         folder=clipset.folder(subject),
         progress=extract.snapshot(subject),
         clip_limit=local.get("clip_limit"),
+        locked=state != "complete" and not allowed,
         clips=clips,
         spacing=clipset.spacing(clips) if clips else None,
         # How the finished clips stand against the RDM: can they be uploaded?
@@ -369,10 +639,10 @@ def generate_page():
     )
 
 
-@app.route("/generate/status")
-def generate_status():
-    local = config.load_local()
-    return jsonify(extract.snapshot(local["subject"]) if local and local.get("subject") else {})
+@app.route("/generate/<subject>/status")
+@only(roles.ADMIN)
+def generate_status(subject: str):
+    return jsonify(extract.snapshot(subject))
 
 
 # ---- Annotation: one clip at a time, in the rater's own order ----
@@ -384,9 +654,9 @@ def _annotation():
     far), None) when the rater is signed in and every clip has been cut.
     """
     local = config.load_local()
-    if local is None or not local.get("rater"):
+    if local is None or not local.get("name"):
         return None, redirect(url_for("home"))
-    subject, rater, study = local["subject"], local["rater"], config.load_study()
+    subject, rater, study = local["subject"], local["name"], config.load_study()
     differences = clipset.design_differences(subject, study)
     if differences:
         return None, render_template(
@@ -474,14 +744,13 @@ def clip_file(clip_set: str, segment_id: str):
     stop a browser from ever showing a clip from an earlier set: the address
     carries the code of the set, and the browser is told to store nothing.
     """
-    local = config.load_local()
-    if (local is None
-            or clip_set != clipset.set_code(local["subject"])
-            or segment_id not in {
-                s.segment_id for s in clipset.read_segments(local["subject"])}):
+    subject = (config.load_local() or {}).get("subject")
+    if (not subject
+            or clip_set != clipset.set_code(subject)
+            or segment_id not in {s.segment_id for s in clipset.read_segments(subject)}):
         abort(404)
     response = send_file(
-        clipset.clip_path(local["subject"], segment_id),
+        clipset.clip_path(subject, segment_id),
         mimetype="video/mp4", conditional=True, etag=False, max_age=0,
     )   # conditional: lets the player ask for part of the file, which looping needs
     response.headers["Cache-Control"] = "no-store"
@@ -523,13 +792,13 @@ def done_outcome():
     """For the finished page: what the upload of the labels came to, as a
     piece of page. Empty, with status 202, while the upload is under way."""
     local = config.load_local()
-    if not (local and local.get("rater")):
+    if not (local and local.get("name")):
         abort(404)
-    uploaded = shared_ratings.outcome(local["subject"], local["rater"])
+    uploaded = shared_ratings.outcome(local["subject"], local["name"])
     if uploaded is None:
         return "", 202
     return render_template(
-        "_upload_outcome.html", uploaded=uploaded, rater=local["rater"],
+        "_upload_outcome.html", uploaded=uploaded, rater=local["name"],
         ratings_folder=f"{config.load_study()['share']['folder']}/{share.RATINGS}",
     )
 
@@ -541,9 +810,9 @@ def done_outcome():
 def annotation_summary():
     """Progress and label counts. Offers annotation only when it is available."""
     local = config.load_local()
-    if local is None or not local.get("rater"):
+    if local is None or not local.get("name"):
         return redirect(url_for("home"))
-    subject, rater, study = local["subject"], local["rater"], config.load_study()
+    subject, rater, study = local["subject"], local["name"], config.load_study()
     state = clipset.state(subject)
     ordered = [] if state == "none" else annotations.order(
         clipset.read_segments(subject), rater)
@@ -583,14 +852,40 @@ def docs_page(slug: str):
                   group=docs.group_of(page), study=study,
                   **docs.settings(study), **docs.figures(study))
     if page.needs_videos:
-        if (setup := _setup()) is None:
-            return redirect(url_for("home"))
+        setup, elsewhere = _docs_participant(page)
+        if setup is None:
+            return elsewhere
         recording, waiting = _recording(setup)
         if recording is None:
             return waiting
-        values.update(subject=setup[0]["subject"],
+        values.update(subject=setup[2].name,
                       report=timing_report.build(recording.videos, study))
     return render_template(page.template, **values)
+
+
+def _docs_participant(page):
+    """Whose measurements a docs page shows: (setup, None) or (None, where to
+    go instead). An annotator's are those of the participant in local.toml.
+    The admin's page names one in its address (?participant=Pxx); without
+    one, the admin is asked to pick from those read on this computer."""
+    local = config.load_local()
+    if not roles.is_admin(local):
+        setup = _setup()
+        return setup, (None if setup else redirect(url_for("home")))
+    if not local.get("source_dir"):
+        return None, redirect(url_for("setup_page"))
+    subject = request.args.get("participant")
+    if subject:
+        found, elsewhere = _participant(subject)
+        if found and loader.cached(found[2]) is None:      # not read yet: the check reads videos
+            return None, _nothing_yet(subject)
+        return found, elsewhere
+    try:
+        rows, _ = participants.overview(Path(local["source_dir"]), share.root(local, config.load_study()))
+    except share.Unreachable:
+        return None, render_template("unreachable.html", folder=local["source_dir"])
+    return None, render_template("docs/choose.html", page=page,
+                                 read=[row for row in rows if row.usable and row.read_at])
 
 
 if __name__ == "__main__":

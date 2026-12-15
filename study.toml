@@ -13,6 +13,23 @@ utc_offset_hours = 10
 # clips are checked against.
 folder = "ICORR27 Annotate"
 
+[cycle]
+# The data goes through four steps, in order, for all participants together:
+# complete check, clean-up, admin approval, clip generation (PLAN.md,
+# section 11). One pass through them is a cycle, and this is the name of the
+# cycle the app is working in. It becomes a folder name: letters, digits, - or
+# _ only. Changing it to a new name starts a new cycle. Changing it to a name
+# used before returns to that cycle and starts it afresh: what it held is
+# archived first (the app asks you to confirm). Every change is recorded in
+# cycles.csv and shown on the Cycle history page.
+name = "test"
+# Everything the cycles make is kept in a folder of this name, in two places
+# with the same contents: data4annotation/<folder>/ on this computer, and
+# <study folder>/<folder>/ on the RDM. It is separate from the folder under
+# [share], which holds the earlier set. Neither setting is part of the design
+# that clips are checked against.
+folder = "Annotation-Parkour"
+
 [timing]
 # The recorder sometimes stamps frames late. A late stretch shows as a pause
 # in the timestamps followed by repeated timestamps. A window is sampled only

@@ -21,18 +21,20 @@ FILE = "recording.json.gz"
 VERSION = 1                 # raise when the saved layout changes
 
 
-def path(subject_dir: Path) -> Path:
-    return config.CLIPS_ROOT / Path(subject_dir).name / FILE
+def path(subject_dir: Path, readings: Path | None = None) -> Path:
+    """Where a participant's reading is kept. With a cycle's readings folder
+    (cycle_paths.readings), the cycle's own; without, the earlier set's."""
+    return (readings or config.CLIPS_ROOT) / Path(subject_dir).name / FILE
 
 
-def saved_at(subject_dir: Path) -> datetime | None:
+def saved_at(subject_dir: Path, readings: Path | None = None) -> datetime | None:
     """When the saved reading was written, or None if there is none. Looks
     at the file only; it does not open it."""
-    file = path(subject_dir)
+    file = path(subject_dir, readings)
     return datetime.fromtimestamp(file.stat().st_mtime) if file.exists() else None
 
 
-def save(subject_dir: Path, recording: Recording) -> None:
+def save(subject_dir: Path, recording: Recording, readings: Path | None = None) -> None:
     """Write the recording under a temporary name, then rename it, so a file
     with the final name is always complete."""
     content = {
@@ -53,7 +55,7 @@ def save(subject_dir: Path, recording: Recording) -> None:
             for v in recording.videos
         ],
     }
-    file = path(subject_dir)
+    file = path(subject_dir, readings)
     file.parent.mkdir(parents=True, exist_ok=True)
     partial = file.with_name(file.name + ".part")
     with gzip.open(partial, "wt", encoding="utf-8") as fh:
@@ -61,10 +63,10 @@ def save(subject_dir: Path, recording: Recording) -> None:
     os.replace(partial, file)
 
 
-def load(subject_dir: Path) -> Recording | None:
+def load(subject_dir: Path, readings: Path | None = None) -> Recording | None:
     """The saved recording, or None if there is none that can be used: no
     file, a damaged file, an older layout, or one read from another folder."""
-    file = path(subject_dir)
+    file = path(subject_dir, readings)
     if not file.exists():
         return None
     try:

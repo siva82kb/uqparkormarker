@@ -26,7 +26,8 @@ SEGMENTS_FILE = "segments.csv"
 DESIGN_FILE = "design.toml"
 CLIP_DIR = "clips"
 SPENT_FILE = "generation_time.json"     # time spent generating, over every run
-NOT_DESIGN = ("share",)     # sections of study.toml that do not affect how clips are made
+# Sections of study.toml that say where things are kept, not how clips are made.
+NOT_DESIGN = ("share", "cycle")
 
 
 def folder(subject: str) -> Path:

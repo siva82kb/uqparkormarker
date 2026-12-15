@@ -76,7 +76,7 @@ def plan(subject: str, recording: bool = False, rater: bool = False,
         names.append(recording_store.FILE)
     found.delete = [folder / name for name in names if (folder / name).exists()]
     found.archive = sorted(folder.glob(ANNOTATIONS)) if folder.is_dir() else []
-    found.forget_rater = rater and bool((config.load_local() or {}).get("rater"))
+    found.forget_rater = rater and bool((config.load_local() or {}).get("name"))
     return found
 
 
@@ -93,5 +93,5 @@ def apply(found: Plan) -> None:
         else:
             path.unlink()
     if found.forget_rater:
-        config.remove_local("rater")
+        config.remove_local("name")
         config.remove_local("uploaded_as")      # the upload name belongs to that rater

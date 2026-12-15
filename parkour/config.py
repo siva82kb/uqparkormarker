@@ -24,8 +24,20 @@ def load_study() -> dict:
 
 
 def load_local() -> dict | None:
-    """This machine's setup, or None if setup has not been done yet."""
-    return _load(LOCAL_FILE) if LOCAL_FILE.exists() else None
+    """This machine's setup, or None if setup has not been done yet.
+
+    The person's name is `name`, whatever their role; `role` says what they
+    do. Earlier versions kept an annotator's name as `rater`: such a file is
+    brought up to date here, once, by renaming that line.
+    """
+    if not LOCAL_FILE.exists():
+        return None
+    local = _load(LOCAL_FILE)
+    if "rater" in local and "name" not in local:
+        set_local("name", str(local["rater"]))
+        remove_local("rater")
+        local = _load(LOCAL_FILE)
+    return local
 
 
 def set_local(key: str, text: str) -> None:

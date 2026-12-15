@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Cycle history{% endblock %}
+{% block page_class %}page-wide{% endblock %}
+{% set words = {
+  'started': 'Started',
+  'returned': 'Returned to, and started afresh; it held nothing',
+  'returned-archived': 'Returned to, and started afresh; what it held was archived',
+  'archived': 'Archived',
+} %}
+{% block content %}
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · Cycle history</p>
+<h1 class="title">Cycle history</h1>
+<div class="hero-row">
+  <p class="lead">
+    A cycle is one pass through the four steps, for all participants: complete
+    check, clean-up, admin approval, clip generation. The current cycle is
+    <strong>{{ name }}</strong>.
+  </p>
+  <div class="hero-buttons">
+    <form method="post" action="{{ url_for('cycles_sync') }}">
+      <button class="button button-quiet" type="submit" data-busy="Syncing…" data-busy-fixed>Sync now</button>
+    </form>
+  </div>
+</div>
+<p class="read-note">
+  {% if synced_at %}This computer and the RDM were last synced on {{ synced_at.strftime('%d %B %Y').lstrip('0') }} at {{ synced_at.strftime('%H:%M') }}.
+  {% else %}This computer and the RDM have not been synced yet.{% endif %}
+  A data check also syncs as it goes.
+</p>
+
+{% if synced %}
+<p class="outcome outcome-note"><strong>Synced.</strong> Files carried: {{ synced }}.</p>
+{% endif %}
+
+{% if from_copy %}
+<p class="outcome outcome-note">
+  <strong>The RDM did not answer just now.</strong> This is the copy of the history saved on this
+  computer. It may be missing rows added from another computer. Reload the page to ask the RDM again.
+</p>
+{% endif %}
+
+{% if busy %}
+<p class="outcome outcome-note">
+  <strong>Nothing was done.</strong> A data check is running. Wait for it to finish, then try again.
+</p>
+{% endif %}
+
+{% if asked %}
+{# The admin pressed "Archive" for a cycle: say what will happen, and ask for its name. #}
+<section class="outcome outcome-note">
+  <p><strong>Archive the cycle "{{ asked.name }}"?</strong></p>
+  <p>
+    Its folder ({{ asked.n_checks }} data check{{ '' if asked.n_checks == 1 else 's' }}, and the
+    readings of {{ asked.n_readings }} participant{{ '' if asked.n_readings == 1 else 's' }} on this
+    computer, with anything more the RDM holds for it) is put into one zip in
+    <code>{{ archive_dir }}</code>, named with the cycle and the date and time. When the zip has been
+    read back from the RDM and found whole, the folder is emptied here and on the RDM. Nothing is
+    thrown away. Clips are not put in the zip: the list of clips is, with each clip's frame numbers
+    and timestamps, so the clips can be cut again. It is recorded in the history below.
+  </p>
+  <form class="signin" method="post" action="{{ url_for('cycles_archive') }}" style="margin: 10px 0 4px">
+    <input type="hidden" name="name" value="{{ asked.name }}">
+    <label for="typed">Type the cycle's name ({{ asked.name }}) to go ahead</label>
+    <input id="typed" name="typed" type="text" required autofocus autocomplete="off" spellcheck="false"
+           {% if wrong_name %}aria-invalid="true"{% endif %}>
+    {% if wrong_name %}<p class="field-error">That is not the cycle's name. Nothing was archived.</p>{% endif %}
+    <div class="hero-buttons">
+      <button class="button" type="submit" data-busy="Archiving…">Archive it</button>
+      <a class="button button-quiet" href="{{ url_for('cycles_page') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section>
+  <h2>What this computer holds for each cycle</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Cycle</th>
+        <th class="num">Data checks</th>
+        <th class="num">Participants whose videos were read</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for held in holdings %}
+      <tr{% if held.current %} class="chosen"{% endif %}>
+        <td><strong>{{ held.name }}</strong>{% if held.current %} <span class="tag">Current</span>{% endif %}</td>
+        <td class="num">{{ held.n_checks }}</td>
+        <td class="num">{{ held.n_readings }}</td>
+        <td class="num">
+          {# Only a cycle that is not current, and only if there is something to archive. #}
+          {% if not held.current and not held.empty %}
+          <a class="button button-quiet button-small" href="{{ url_for('cycles_page', archive=held.name) }}">Archive…</a>
+          {% elif not held.current %}<span class="dim">Nothing here</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="note" style="margin-top: 8px">
+    The current cycle cannot be archived from here. Everything is kept in
+    <code>{{ kept_here }}</code> on this computer and in <code>{{ folder }}</code>
+    inside the study folder on the RDM, with the same layout in both.
+  </p>
+</section>
+
+<section>
+  <h2>History</h2>
+  <table>
+    <thead>
+      <tr><th>When</th><th>Cycle</th><th>What happened</th><th>Admin</th><th>Computer</th><th>Archive</th></tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr>
+        <td>{{ entry.when.strftime('%d %B %Y').lstrip('0') }}, {{ entry.when.strftime('%H:%M') }}</td>
+        <td><strong>{{ entry.name }}</strong>{% if entry.current %} <span class="tag">Current</span>{% endif %}</td>
+        <td class="wrap">{{ words.get(entry.event, entry.event) }}</td>
+        <td>{% if entry.admin %}{{ entry.admin }}{% else %}<span class="dim">Not recorded</span>{% endif %}</td>
+        <td>{% if entry.computer %}{{ entry.computer }}{% else %}<span class="dim">Not recorded</span>{% endif %}</td>
+        <td>{% if entry.archive %}<code>{{ entry.archive }}</code>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="note" style="margin-top: 8px">
+    The most recent first. A row is added each time the cycle is changed and
+    each time a cycle is archived. Rows are never removed. An archive is a
+    zip in <code>{{ archive_dir }}</code>; to get something back, unzip it
+    into <code>{{ folder }}</code>.
+  </p>
+</section>
+
+<section class="prose">
+  <h2>Changing the cycle</h2>
+  <p>
+    Change <code>name</code> under <code>[cycle]</code> in
+    <code>study.toml</code>. The app notices the next time the Participants
+    page or this page is opened.
+  </p>
+  <ul>
+    <li><strong>A new name</strong> starts a new cycle, from step 1.</li>
+    <li><strong>A name used before</strong> returns to that cycle and starts it afresh. What it held is archived first; you are asked to confirm, in case the name was typed by mistake.</li>
+  </ul>
+  <p>
+    Only one admin works in the cycles' folder at a time. While one is running
+    a check or archiving, a lock on the RDM carries their name, and another
+    admin's app says who is at work.
+  </p>
+  <p>
+    The clips made before the four steps existed are not part of any cycle.
+    They are the earlier set on the Participants page, and are never archived
+    or removed from here.
+  </p>
+</section>
+{% endblock %}

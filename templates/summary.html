@@ -3,7 +3,7 @@
 {% block page_class %}page-wide{% endblock %}
 {% block content %}
 {% set s = summary %}
-<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · Data summary</p>
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · The earlier set · Data summary</p>
 <h1>{{ subject }}</h1>
 
 {% if not s.start %}
@@ -14,25 +14,28 @@
     Recorded on {{ s.start.strftime('%d %B %Y').lstrip('0') }},
     from {{ s.start.strftime('%H:%M') }} to {{ s.end.strftime('%H:%M') }}.
   </p>
-  {% if clip_state == 'none' %}
-  <form method="post" action="{{ url_for('generate_page') }}">
+  {% if clip_state == 'none' and may_generate %}
+  <form method="post" action="{{ url_for('generate_page', subject=subject) }}">
     <button class="button" type="submit">Generate clips</button>
   </form>
+  {% elif clip_state == 'none' %}
+  {# Clip generation is step 4: locked until the check, clean-up and approval are done. #}
+  <button class="button" type="button" disabled
+          title="Clips are generated only after the complete check, clean-up and admin approval.">Generate clips</button>
   {% elif clip_state == 'partial' %}
-  <a class="button" href="{{ url_for('generate_page') }}">Continue generating clips</a>
+  <a class="button{{ '' if may_generate else ' button-quiet' }}" href="{{ url_for('generate_page', subject=subject) }}">{{ 'Continue generating clips' if may_generate else 'Clips made so far' }}</a>
   {% else %}
-  <a class="button button-quiet" href="{{ url_for('generate_page') }}">Clips are ready</a>
+  <a class="button button-quiet" href="{{ url_for('generate_page', subject=subject) }}">Clips are ready</a>
   {% endif %}
 </div>
 
-<form class="read-note" method="post" action="{{ url_for('summary_reread') }}">
-  <span>
-    {% if read_at %}Read from the source videos on {{ read_at.strftime('%d %B %Y').lstrip('0') }} at {{ read_at.strftime('%H:%M') }}.{% endif %}
-    This summary is saved and is not read again when the app starts.
-  </span>
-  <button class="link-button" type="submit"
-          title="Reads every video's timestamps from the source folder again. Takes a minute or two.">Read the videos again</button>
-</form>
+<p class="read-note">
+  {% if read_at %}Read from the source videos on {{ read_at.strftime('%d %B %Y').lstrip('0') }} at {{ read_at.strftime('%H:%M') }}.{% endif %}
+  This summary is saved. The videos are read again only by a new data check.
+  {% if clip_state == 'none' and not may_generate %}
+  <strong>Clips cannot be generated yet:</strong> that comes after the complete check, clean-up and admin approval, for all participants together.
+  {% endif %}
+</p>
 
 <section class="figures">
   <div class="figure">
@@ -133,4 +136,9 @@
   </div>
 </section>
 {% endif %}
+
+<p class="actions">
+  <a class="link" href="{{ url_for('docs_page', slug='timing-evidence', participant=subject) }}">What this participant's timestamps show (Docs)</a>
+  · <a class="link" href="{{ url_for('participants_page') }}">All participants</a>
+</p>
 {% endblock %}

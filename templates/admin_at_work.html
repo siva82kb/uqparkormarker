@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{# Shown when this admin wants to change the cycles' folder while another holds the lock. #}
+{% block title %}Another admin is at work{% endblock %}
+{% block content %}
+<p class="eyebrow">Admin</p>
+<h1 class="title">Another admin is at work</h1>
+<p class="lead">
+  You wanted to {{ wanted }}, but only one admin works in the cycles' folder
+  at a time. Nothing has been changed.
+</p>
+
+<section>
+  <h2>Who holds the lock</h2>
+  <dl class="facts">
+    <div><dt>Admin</dt><dd>{{ lock.admin or 'Not given' }}</dd></div>
+    <div><dt>Computer</dt><dd>{{ lock.computer }}</dd></div>
+    <div><dt>Doing</dt><dd>{{ lock.doing }}</dd></div>
+    <div><dt>Since</dt><dd>{{ lock.since | replace('T', ' at ') }}</dd></div>
+    <div><dt>Last reported in</dt><dd>{{ lock.alive | replace('T', ' at ') }}</dd></div>
+  </dl>
+</section>
+
+<section>
+  <h2>What to do</h2>
+  {% if lock.abandoned %}
+  <p class="note">
+    <strong>This lock looks abandoned.</strong> Its holder has not reported in for several
+    minutes, which is what happens when the app is closed or a computer is switched off in
+    the middle of work. If you are sure {{ lock.admin or 'that admin' }} is not working, you can take over.
+  </p>
+  {% if retry %}
+  <form method="post" action="{{ retry }}" class="choices" style="margin-top: 10px">
+    <input type="hidden" name="choice" value="{{ choice }}">
+    {% if read_again %}<input type="hidden" name="read_again" value="1">{% endif %}
+    <input type="hidden" name="take_over" value="1">
+    <button class="button" type="submit">Take over and {{ wanted }}</button>
+    <a class="button button-quiet" href="{{ url_for('participants_page') }}">Cancel</a>
+  </form>
+  {% else %}
+  <p class="note">Start a data check to take the lock over; then try this again.</p>
+  {% endif %}
+  {% else %}
+  <p class="note">
+    Wait until {{ lock.admin or 'they' }} {{ 'has' if lock.admin else 'have' }} finished, then try again. The lock is
+    given back as soon as the work ends.
+  </p>
+  <p class="actions"><a class="button" href="{{ url_for('participants_page') }}">Back to the participants</a></p>
+  {% endif %}
+</section>
+{% endblock %}

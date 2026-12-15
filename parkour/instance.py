@@ -8,7 +8,7 @@ is told where it runs from and asked whether to close it.
 
 import os
 
-from . import config, extract, loader, shared_ratings, transfer
+from . import check_job, config, extract, loader, shared_ratings, transfer
 
 NAME = "uq-parkour-annotator"       # how run.bat knows it is this app at all
 
@@ -24,9 +24,23 @@ def busy() -> str:
     if transfer._progress.state == "running":
         doing.append("uploading clips" if transfer._progress.kind == "upload"
                      else "downloading clips")
+    if check_job.running() is not None:
+        doing.append("checking the data")
     if shared_ratings._running:
         doing.append("uploading labels")
     return " and ".join(doing)
+
+
+def busy_for() -> str:
+    """The participant that slow work is under way for, or "" if there is no
+    such work or it is for every participant (a data check)."""
+    if loader._progress.state == "running" and loader.reading() is not None:
+        return loader.reading().name
+    if extract._progress.state == "running":
+        return extract._progress.subject
+    if transfer._progress.state == "running":
+        return transfer._progress.subject
+    return ""
 
 
 def describe() -> dict:

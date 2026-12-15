@@ -36,7 +36,7 @@ QUARTO_USUAL_PLACE = Path(r"C:\Program Files\Quarto\bin\quarto.exe")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("subject", nargs="?", help="participant folder; default: the one in local.toml")
+    parser.add_argument("subject", nargs="?", help="participant folder; an annotator's computer has one in local.toml; the admin must name it")
     parser.add_argument("--no-render", action="store_true", help="do not run Quarto")
     args = parser.parse_args()
 

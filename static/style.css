@@ -411,11 +411,32 @@ tbody tr:hover { background: var(--accent-soft); }
 .busy-note { margin: 0; color: var(--ink-soft); font-size: 0.85rem; }
 
 .hero-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* A waiting button in a row of buttons must not push its neighbours about.
+   One marked data-busy-fixed keeps exactly the width it had (app.js); its
+   padding gives way to make room for the spinner. */
+.hero-buttons form { margin: 0; }
+.button.busy[data-busy-fixed] { justify-content: center; gap: 7px; padding-left: 4px; padding-right: 4px; }
 .sharing-note { margin: 8px 0 0; color: var(--ink-soft); font-size: 0.9rem; }
 .sharing-note strong { color: var(--ink); }
 
 .outcome { margin: 0 0 8px; padding: 10px 14px; border-left: 3px solid var(--uq-neutral); background: var(--accent-soft); }
 .outcome-good { border-left-color: var(--uq-purple); }
+
+.choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.current-check { margin: 0 0 8px; }
+.current-check strong { color: var(--ink); }
+
+/* The four steps, in order, on the admin's home page. */
+.cycle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 16px 0 6px; padding: 0; list-style: none;
+         border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cycle li { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; padding: 10px 14px 10px 0; color: var(--ink-soft); }
+.cycle li + li { padding-left: 14px; border-left: 1px solid var(--line); }
+.cycle-number { grid-row: span 2; align-self: center; width: 26px; height: 26px; border: 1px solid var(--uq-grey); border-radius: 50%;
+                font: 600 0.8rem/24px var(--heading); text-align: center; }
+.cycle-name { color: var(--ink); font: 600 0.86rem var(--heading); }
+.cycle-note { font-size: 0.82rem; }
+.cycle-done .cycle-number { border-color: var(--uq-purple); background: var(--uq-purple); color: #fff; }
+@media (max-width: 900px) { .cycle { grid-template-columns: 1fr 1fr; } .cycle li:nth-child(3) { padding-left: 0; border-left: 0; } }
 
 /* ---- Signs of life beside the status text ---- */
 
@@ -921,6 +942,22 @@ td.wrap, th.wrap { white-space: normal; }
 /* ---- Participants: the admin's table of where each participant stands ---- */
 
 .participants td { padding-top: 9px; padding-bottom: 9px; vertical-align: middle; }
-.participants tr.current { background: var(--accent-soft); }
 .participants form { margin: 0; }
 .button-small { padding: 4px 14px; font-size: 0.8rem; }
+
+/* ---- Data check: the question, and the log of a check ---- */
+
+.ask-form { display: grid; gap: 14px; justify-items: start; margin-top: 10px; }
+.tick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; cursor: pointer; }
+.tick input { accent-color: var(--uq-purple); }
+.log-title { margin-top: 22px; }
+.log {
+  max-height: 420px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: #faf9f8;
+  font: 0.78rem/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}

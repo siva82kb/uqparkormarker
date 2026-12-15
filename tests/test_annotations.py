@@ -166,11 +166,11 @@ class SetLocal(unittest.TestCase):
             saved, config.LOCAL_FILE = config.LOCAL_FILE, Path(folder) / "local.toml"
             self.addCleanup(setattr, config, "LOCAL_FILE", saved)
             config.LOCAL_FILE.write_text('# a note\nsubject = "Pxx"\nclip_limit = 25\n', encoding="utf-8")
-            config.set_local("rater", "ann")
-            config.set_local("rater", "bob")
+            config.set_local("name", "ann")
+            config.set_local("name", "bob")
             text = config.LOCAL_FILE.read_text(encoding="utf-8")
             self.assertIn("# a note", text)
-            self.assertEqual(config.load_local(), {"subject": "Pxx", "clip_limit": 25, "rater": "bob"})
+            self.assertEqual(config.load_local(), {"subject": "Pxx", "clip_limit": 25, "name": "bob"})
 
 
 if __name__ == "__main__":

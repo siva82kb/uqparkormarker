@@ -331,6 +331,13 @@ document.querySelectorAll("button[data-busy]").forEach((button) => {
   const idle = button.textContent;
   const note = form.querySelector(".busy-note");
   const set = (busy) => {
+    // Beside other things (data-busy-fixed: a row of buttons, a table cell)
+    // it keeps its exact size, so nothing around it moves. A small button
+    // gives an empty data-busy and shows only the spinner.
+    if ("busyFixed" in button.dataset) {
+      button.style.width = busy ? `${button.offsetWidth}px` : "";
+      button.style.height = busy ? `${button.offsetHeight}px` : "";
+    }
     button.classList.toggle("busy", busy);
     button.textContent = busy ? button.dataset.busy : idle;
     button.setAttribute("aria-busy", busy);
@@ -356,6 +363,37 @@ document.querySelectorAll("button[data-busy]").forEach((button) => {
       if (seen !== null && stamp !== seen) return location.reload();
       seen = stamp;
     } catch { /* the server is restarting */ }
+    setTimeout(ask, 1000);
+  };
+  ask();
+})();
+
+// Data check: while a check runs, add each new line of its log as it is
+// written and keep the last line in view (unless the admin has scrolled up
+// to read). When the check ends, reload once to show the results.
+(() => {
+  const log = document.getElementById("check-log");
+  if (!log || !log.dataset.statusUrl) return;
+  let next = Number(log.dataset.next);
+  log.scrollTop = log.scrollHeight;
+  const ask = async () => {
+    let told;
+    try {
+      told = await (await fetch(`${log.dataset.statusUrl}?from=${next}`, { cache: "no-store" })).json();
+    } catch {
+      return setTimeout(ask, 3000);       // the app is not answering: keep trying, more slowly
+    }
+    if (told.lines.length) {
+      const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      log.append(told.lines.join("\n") + "\n");
+      next = told.next;
+      if (atEnd) log.scrollTop = log.scrollHeight;
+    }
+    const done = document.getElementById("check-done");
+    if (done) done.textContent = told.done;
+    const state = document.getElementById("check-state");
+    if (state && told.running) state.textContent = told.stopping ? "Stopping" : "Running";
+    if (!told.running) return location.reload();
     setTimeout(ask, 1000);
   };
   ask();

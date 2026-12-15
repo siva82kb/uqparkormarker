@@ -26,7 +26,7 @@ REPORT_DIR = "report"
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("subject", nargs="?", help="participant folder; default: the one in local.toml")
+    parser.add_argument("subject", nargs="?", help="participant folder; an annotator's computer has one in local.toml; the admin must name it")
     args = parser.parse_args()
 
     local, study = config.load_local() or {}, config.load_study()
@@ -55,7 +55,8 @@ def main() -> int:
     made_at = datetime.now().strftime("%Y-%m-%d %H:%M")
     (folder / "videos.html").write_text(
         video_report_page.render(subject, rows, made_at,
-                                 limit_ms=study["timing"]["max_step_seconds"] * 1000),
+                                 limit_ms=study["timing"]["max_step_seconds"] * 1000,
+                                 belongs_to="The earlier set. Not part of any cycle or check."),
         encoding="utf-8")
 
     print(f"{len(rows)} videos of {subject}. Written:")

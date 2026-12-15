@@ -8,12 +8,12 @@
 {% macro pager(place) %}
 <nav class="pager pager-{{ place }}" aria-label="Previous and next page ({{ place }})">
   {% if previous %}
-  <a class="pager-link" href="{{ url_for('docs_page', slug=previous.slug) }}">
+  <a class="pager-link" href="{{ url_for('docs_page', slug=previous.slug, participant=request.args.get('participant')) }}">
     <span class="pager-way">← Previous</span><span class="pager-title">{{ previous.title }}</span>
   </a>
   {% else %}<span></span>{% endif %}
   {% if following %}
-  <a class="pager-link pager-next" href="{{ url_for('docs_page', slug=following.slug) }}">
+  <a class="pager-link pager-next" href="{{ url_for('docs_page', slug=following.slug, participant=request.args.get('participant')) }}">
     <span class="pager-way">Next →</span><span class="pager-title">{{ following.title }}</span>
   </a>
   {% endif %}
