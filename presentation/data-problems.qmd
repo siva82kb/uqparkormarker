@@ -161,6 +161,81 @@ Solution:
 [This requires the jump tasks at the start and end.]{.fragment}
 
 
+## Checking timestamp drift: jump video and sensor
+
+::: {.columns}
+::: {.column width="46%"}
+![](figures/jump_page.png){width=100%}
+:::
+::: {.column width="52%"}
+::: {.small}
+**Built:** a page that plays a jump video, frame by frame, with one sensor's data under it. Each frame sits at its own timestamp. Nothing is corrected.
+
+**Plan:**
+
+- Use **one suitable sensor** seen in the video and in the accelerometer.
+- The time between the two is the offset. The jump at the start and the jump at the end give the **drift** over the session.
+- Do this for **all participants**.
+
+**If we find a drift:** not sure what we can do. The safest assumption is a constant drift.
+:::
+:::
+:::
+
+::: {.open}
+::: {.small}
+**Allowed drift: less than {{< var drift_limit_ms >}} ms in total.** A clip is marked as use if more than half of its one second is functional. A clip that is all functional, with no use outside it, stays functional when shifted by less than {{< var drift_limit_ms >}} ms.
+:::
+:::
+
+
+## Evaluating the detectors: sampling clips
+
+Annotating every video of every participant is too much. We annotate a **random sample** of one-second clips instead.
+
+::: {.steps-row}
+**Sample $N$ clips** &nbsp;→&nbsp; **Annotate: use / no use** &nbsp;→&nbsp; **Compare with the detector** &nbsp;→&nbsp; **FPR, FNR with intervals**
+:::
+
+::: {.small}
+- **FNR** comes only from the clips that show use, **FPR** only from the clips that show no use.
+- Clips needed in one class, for an expected error rate $p$ and a margin $\pm d$: &nbsp; $n = z^2 \, p \, (1 - p) \, / \, d^2$
+- With use in a share $\pi$ of the clips: &nbsp; $N = \max \left( n_{FNR} / \pi, \; n_{FPR} / (1 - \pi) \right)$
+:::
+
+::: {.known}
+::: {.small}
+**Rough numbers:** FPR {{< var plan_fpr >}}, FNR {{< var plan_fnr >}}, $d$ = {{< var plan_margin >}} $\implies$ $n_{FPR}$ = **{{< var plan_n_fpr >}}** clips with no use, $n_{FNR}$ = **{{< var plan_n_fnr >}}** clips with use.
+
+These numbers will be spread across subjects.
+:::
+:::
+
+[For the $N$ (the number of clips), we will use numbers from the study from CMC.]{.fragment}
+
+
+## Evaluating the detectors: sampling clips: To decide
+
+::: {.open}
+**To decide:**
+
+- Is UL use detector performance the primary outcome of interest?
+- The margin $d$ we want, and a first estimate of $\pi$.
+- What level of agreement are we expecting, along with its own $d$?
+- How many rater will we have? To compute inter-rater agreement.
+
+:::
+
+::: {.known}
+::: {.small}
+**Agreement between two raters, rough numbers:** Cohen's $\kappa$ = {{< var plan_kappa >}}, $\pi$ = {{< var plan_share >}}, $d$ = {{< var plan_margin >}} $\implies$ **{{< var plan_n_agreement >}}** clips labelled by both raters.
+
+$n = z^2 \, p_0 \, (1 - p_0) \, / \, \left( (1 - p_e)^2 \, d^2 \right)$, with chance agreement $p_e = \pi^2 + (1 - \pi)^2$ and observed agreement $p_0 = p_e + \kappa \, (1 - p_e)$.
+
+These clips are part of the $N$, not extra clips.
+:::
+:::
+
 
 ## Is it every video, or only the first?
 
@@ -213,7 +288,7 @@ The saving ran faster than the camera, and the same picture was saved again with
 ::: {.open}
 **To settle it:** compare the pictures of the repeated frames. Not yet done.
 :::
-
+Go
 ## A different problem: too few frames
 
 Videos {{< var short_videos >}} are recorded one after another, from {{< var short_from >}} to {{< var short_to >}}.

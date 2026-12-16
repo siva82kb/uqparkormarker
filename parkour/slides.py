@@ -13,6 +13,7 @@ file made here, so that a new report gives new slides with nothing retyped.
 """
 
 import base64
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -30,6 +31,45 @@ SURPLUS_MS = video_report_page.SURPLUS_MS
 FONTS = {"Montserrat": "montserrat-latin.woff2", "Nunito": "nunito-latin.woff2",
          "Roboto": "roboto-latin.woff2"}
 PICTURE_FONT = "Nunito"                 # the words in the pictures: the slides' text font
+# Rough numbers for planning how many clips to annotate (the user's, 2026-12-16;
+# first guesses, to be replaced by the figures of the earlier study).
+PLAN_FPR, PLAN_FNR = 0.20, 0.35         # the error rates expected of the detector
+PLAN_MARGIN = 0.025                     # d: half the width of the interval wanted
+PLAN_Z = 1.96                           # for a 95% interval
+PLAN_KAPPA = 0.9                        # agreement expected between two raters (Cohen's kappa)
+PLAN_SHARE = 0.5                        # pi: the share of clips that show use
+# The most the video and the sensors may drift apart over a session (the
+# user's, 2026-12-16): half a clip. A clip counts as use when more than half
+# of it shows use, so a clip that is all use, with none around it, keeps its
+# label when shifted by less than this.
+DRIFT_LIMIT_MS = 500
+
+
+def clips_needed(rate: float, margin: float = PLAN_MARGIN, z: float = PLAN_Z) -> int:
+    """Clips of one class needed to know an error rate to within `margin`:
+    z^2 p (1 - p) / d^2, rounded up. Treats the clips as independent."""
+    return math.ceil(z * z * rate * (1 - rate) / margin ** 2 - 1e-9)
+
+
+def clips_for_agreement(kappa: float = PLAN_KAPPA, share: float = PLAN_SHARE,
+                         margin: float = PLAN_MARGIN, z: float = PLAN_Z) -> int:
+    """Clips two raters must both label to know their kappa to within
+    `margin`: z^2 p0 (1 - p0) / ((1 - pe)^2 d^2), rounded up. pe is the
+    agreement expected by chance, p0 the agreement that gives this kappa.
+    An approximation, for planning."""
+    chance = share ** 2 + (1 - share) ** 2
+    agree = chance + kappa * (1 - chance)
+    return math.ceil(z * z * agree * (1 - agree) / ((1 - chance) * margin) ** 2 - 1e-9)
+
+
+def sampling() -> dict[str, str]:
+    """The planning numbers the slide on sampling clips shows."""
+    return {
+        "plan_fpr": f"{PLAN_FPR:g}", "plan_fnr": f"{PLAN_FNR:g}", "plan_margin": f"{PLAN_MARGIN:g}",
+        "plan_n_fpr": str(clips_needed(PLAN_FPR)), "plan_n_fnr": str(clips_needed(PLAN_FNR)),
+        "plan_kappa": f"{PLAN_KAPPA:g}", "plan_share": f"{PLAN_SHARE:g}",
+        "plan_n_agreement": f"{clips_for_agreement():,}",
+    }
 
 
 def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str,
@@ -98,6 +138,8 @@ def variables(subject: str, rows: list[Row], limit_ms: float, made_at: str,
         "late_gap_ms": whole(late.gap_ms) if late else "",
         "late_frames": str(late.catch_up_frames) if late else "",
         "late_repeats": str(late.catch_up_repeats) if late else "",
+        "drift_limit_ms": f"{DRIFT_LIMIT_MS:g}",
+        **sampling(),
     }
 
 
