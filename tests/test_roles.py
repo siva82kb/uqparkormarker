@@ -15,7 +15,8 @@ from parkour.sampling import Segment
 STUDY = config.load_study()
 SUBJECT = "P99"
 ADMIN_PAGES = ("/participants", f"/participants/{SUBJECT}", f"/summary/{SUBJECT}",
-               f"/generate/{SUBJECT}", f"/generate/{SUBJECT}/status", f"/upload/{SUBJECT}")
+               f"/generate/{SUBJECT}", f"/generate/{SUBJECT}/status", f"/upload/{SUBJECT}",
+               "/jumps", f"/jumps/{SUBJECT}", f"/jumps/{SUBJECT}/task_001_1.mp4", f"/jumps/{SUBJECT}/task_001_1/data")
 ANNOTATOR_PAGES = ("/fetch", "/signin", "/annotate", "/annotate/0", "/done", "/annotations")
 
 

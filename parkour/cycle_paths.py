@@ -13,6 +13,7 @@ Inside it:
     cycles/<name>/                  one folder for each cycle
         checks/<date-time>/         the data checks (check.py, check_job.py)
         readings/<Pxx>/             the timestamps read from a participant's videos
+        jumps/<Pxx>/                the jump videos and their sensor data, for the jump page (jumps.py)
         clips/<Pxx>/                the clips               (after step 4; not built)
         ratings/                    the annotators' results (not built)
 
@@ -26,6 +27,7 @@ from pathlib import Path
 from . import config
 
 CYCLES_DIR, CHECKS_DIR, READINGS_DIR, ARCHIVE_DIR = "cycles", "checks", "readings", "cycle-archive"
+JUMPS_DIR = "jumps"
 HISTORY_FILE = "cycles.csv"
 
 
@@ -61,3 +63,8 @@ def checks(study: dict) -> Path:
 def readings(study: dict) -> Path:
     """The current cycle's readings of the videos, on this computer."""
     return cycle_dir(local_home(study), name(study)) / READINGS_DIR
+
+
+def jumps(study: dict) -> Path:
+    """The current cycle's jump videos and sensor data, on this computer."""
+    return cycle_dir(local_home(study), name(study)) / JUMPS_DIR

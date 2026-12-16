@@ -5,6 +5,7 @@ description = "Local web app for labelling 1 s video windows from the UQ Parkour
 requires-python = "==3.12.*"
 dependencies = [
     "flask>=3.1,<4",
+    "h5py>=3.11,<4",
     "imageio-ffmpeg>=0.6,<1",
 ]
 

@@ -961,3 +961,25 @@ td.wrap, th.wrap { white-space: normal; }
   font: 0.78rem/1.5 ui-monospace, Consolas, monospace;
   white-space: pre-wrap;
 }
+
+/* ---- Jump page: a jump video with one sensor's data under it ---- */
+.jump-choices, .jump-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.jump-choices { margin: 22px 0 18px; }
+.jump-controls { margin: 12px 0 0; }
+.jump-choices label, .jump-controls label { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 0.9rem; }
+.jump-choices select, .jump-controls select {
+  padding: 6px 10px; border: 1px solid var(--uq-neutral); border-radius: 4px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.jump-choices select:focus-visible, .jump-controls select:focus-visible { outline: 2px solid var(--uq-purple); outline-offset: 1px; }
+.jump-status { margin: 0; padding: 10px 14px; border-left: 3px solid var(--uq-neutral); background: var(--accent-soft); }
+.jump-progress { margin: 6px 0 0; padding: 0 14px; color: var(--ink-soft); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.jump-status-bad { border-left-color: #c0480a; background: #fdf3ec; }
+.jump-video { display: block; max-width: 100%; max-height: 46vh; margin: 0 auto; background: #000; }
+.jump-seek { flex: 1 1 220px; accent-color: var(--uq-purple); }
+.jump-readout { margin: 8px 0 0; color: var(--ink-soft); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.jump-plot { display: block; width: 100%; height: 300px; margin-top: 10px; border: 1px solid var(--line); border-radius: 4px; }
+.jump-key { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 0.85rem; }
+.jump-key i { display: inline-block; width: 16px; height: 3px; margin-left: 8px; border-radius: 2px; }
+.jump-key .jump-key-frame { width: 1px; height: 9px; background: var(--uq-grey); }
+.jump-note { margin-top: 8px; font-size: 0.85rem; }

@@ -92,6 +92,7 @@
     {% else %}stopped before the end{% endif %}
     · {{ last_check.done | length }}{% if last_check.subjects is not none %} of {{ last_check.subjects | length }}{% endif %} participants done
     · <a class="link" href="{{ url_for('check_page') }}">Open the check</a>
+    {% if last_check.done %}· <a class="link" href="{{ url_for('jumps_page') }}">Jump videos and sensors</a>{% endif %}
     {% else %}
     <strong>No check yet</strong> in this cycle.
     {% endif %}

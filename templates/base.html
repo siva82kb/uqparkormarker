@@ -13,7 +13,7 @@
       {% set here = request.endpoint or '' %}
       {# The admin prepares the data; an annotator labels. Each sees only their own. #}
       {% if is_admin %}
-      <a href="{{ url_for('participants_page') }}" {% if here in ('participants_page', 'summary_page', 'generate_page', 'upload_page', 'check_page', 'cycles_page') %}aria-current="page"{% endif %}>Participants</a>
+      <a href="{{ url_for('participants_page') }}" {% if here in ('participants_page', 'summary_page', 'generate_page', 'upload_page', 'check_page', 'cycles_page', 'jumps_page') %}aria-current="page"{% endif %}>Participants</a>
       {% else %}
       <a href="{{ url_for('annotation_summary') }}" {% if here == 'annotation_summary' %}aria-current="page"{% endif %}>Annotation summary</a>
       {% endif %}

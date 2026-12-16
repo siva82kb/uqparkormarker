@@ -398,3 +398,227 @@ document.querySelectorAll("button[data-busy]").forEach((button) => {
   };
   ask();
 })();
+
+// A choice that is an address: go there when it is picked.
+document.querySelectorAll("select[data-go]").forEach((select) => {
+  select.addEventListener("change", () => { location.href = select.value; });
+});
+
+// Jump page: play a jump video with one sensor's data under it. The middle
+// of the plot is the timestamp of the frame on screen. Times are used as
+// recorded: a frame's own timestamp, a sample's own time. Nothing is shifted.
+(function () {
+  const root = document.getElementById("jump-player");
+  if (!root) return;
+  const $ = (id) => document.getElementById(id);
+  const status = $("jump-status"), stage = root.querySelector(".jump-stage");
+  const video = $("jump-video"), canvas = $("jump-plot"), seek = $("jump-seek");
+  const COLOURS = ["#51247a", "#c0480a", "#1b7a8c"];           // x, y, z
+  const NAMES = { acc: "Accelerometer", gyro: "Gyroscope" };
+  const plotSeconds = parseFloat(root.dataset.plotSeconds);
+  const half = plotSeconds * 1e6 / 2;                          // microseconds on each side of the middle
+  const kept = (key, fallback) => { try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; } };
+  const keep = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* not kept */ } };
+  let data = null, sensor = null, signal = kept("jump-signal", "acc"), frame = 0, count = 0, fps = 30;
+  const limits = {};                                           // upright limits, by sensor and signal
+
+  const say = (words, bad) => {
+    status.textContent = words;
+    status.hidden = !words;
+    status.classList.toggle("jump-status-bad", Boolean(bad));
+  };
+
+  async function begin() {
+    try {
+      if (root.dataset.ready !== "yes") {                      // read once from the study folder, then kept
+        const line = $("jump-progress");                       // one line that says what is being read now
+        const ask = setInterval(async () => {
+          try {
+            const now = await (await fetch(root.dataset.status, { cache: "no-store" })).json();
+            if (now.words) { line.textContent = `${now.words}  ·  ${now.seconds} s so far`; line.hidden = false; }
+          } catch (e) { /* the next ask will do */ }
+        }, 1000);
+        let answer;
+        try { answer = await (await fetch(root.dataset.prepare, { method: "POST" })).json(); }
+        finally { clearInterval(ask); line.hidden = true; }
+        if (!answer.ok) return say(answer.error, true);
+      }
+      data = await (await fetch(root.dataset.data, { cache: "no-store" })).json();
+    } catch (e) {
+      return say("This jump could not be loaded. Reload the page to try again.", true);
+    }
+    count = data.frames.length;
+    fps = data.frame_rate;
+    seek.max = count - 1;
+    const list = $("jump-sensor"), wanted = kept("jump-sensor", "Lumbar");
+    data.sensors.forEach((s, k) => list.add(new Option(s.label, k, false, s.label === wanted)));
+    sensor = data.sensors[list.value];
+    $("jump-signal").value = signal;
+    $("jump-speed").value = kept("jump-speed", "0.25");
+    // "?frame=120" in the address opens the page on that frame.
+    const first = parseInt(new URLSearchParams(location.search).get("frame"), 10) || 0;
+    video.src = root.dataset.video;
+    video.addEventListener("loadedmetadata", () => { video.playbackRate = parseFloat($("jump-speed").value); go(first); }, { once: true });
+    say("");
+    stage.hidden = false;
+    note();
+    show(first);
+    follow();
+  }
+
+  // ---- which frame is on screen ----
+
+  function show(i) {
+    frame = Math.max(0, Math.min(count - 1, i));
+    seek.value = frame;
+    const t = data.frames[frame], step = frame ? t - data.frames[frame - 1] : null;
+    const at = new Date((data.base + t) / 1000 + parseFloat(root.dataset.utcOffsetHours) * 3600e3);
+    const two = (n) => String(n).padStart(2, "0");
+    const clock = `${two(at.getUTCHours())}:${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())}.${String(at.getUTCMilliseconds()).padStart(3, "0")}`;
+    const stepWords = step === null ? "" : step === 0 ? " · same timestamp as the frame before"
+      : ` · ${(step / 1000).toFixed(1)} ms after the frame before`;
+    $("jump-readout").textContent =
+      `Frame ${frame} of ${count - 1} · timestamp ${clock} · ${(t / 1000).toFixed(0)} ms after frame 0${stepWords}`;
+    draw();
+  }
+
+  function go(i) {                                             // to one frame, exactly: the middle of its time on screen
+    video.pause();
+    i = Math.max(0, Math.min(count - 1, i));
+    video.currentTime = (i + 0.5) / fps;
+    show(i);
+  }
+
+  function follow() {                                          // keep `frame` equal to the frame the video shows
+    if (video.requestVideoFrameCallback) {
+      const seen = (now, shown) => { show(Math.round(shown.mediaTime * fps)); video.requestVideoFrameCallback(seen); };
+      video.requestVideoFrameCallback(seen);
+    } else {
+      const look = () => { if (!video.paused) show(Math.floor(video.currentTime * fps + 0.001)); requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+    }
+  }
+
+  // ---- the plot ----
+
+  const firstAtOrAfter = (times, value) => {                   // binary search in a sorted list
+    let low = 0, high = times.length;
+    while (low < high) { const mid = (low + high) >> 1; if (times[mid] < value) low = mid + 1; else high = mid; }
+    return low;
+  };
+
+  function limitsOf() {                                        // fixed for the whole jump, so the scale never moves
+    const key = `${sensor.id}/${signal}`;
+    if (!limits[key]) {
+      let low = Infinity, high = -Infinity;
+      sensor[signal].forEach((row) => row.forEach((v) => { if (v < low) low = v; if (v > high) high = v; }));
+      if (!isFinite(low)) { low = -1; high = 1; }
+      const pad = (high - low) * 0.06 || 1;
+      limits[key] = [low - pad, high + pad];
+    }
+    return limits[key];
+  }
+
+  function draw() {
+    if (!data || !sensor) return;
+    const scale = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+    }
+    const c = canvas.getContext("2d");
+    c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const L = 62, R = 14, T = 26, B = 30, centre = data.frames[frame];
+    const x = (t) => L + (t - (centre - half)) / (2 * half) * (w - L - R);
+    const [low, high] = limitsOf();
+    const y = (v) => T + (high - v) / (high - low) * (h - T - B);
+    c.font = "12px Roboto, 'Segoe UI', sans-serif";
+    c.textBaseline = "middle";
+
+    // level lines and their values
+    const rough = (high - low) / 5, power = Math.pow(10, Math.floor(Math.log10(rough)));
+    const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough);
+    c.textAlign = "right";
+    for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
+      const zero = Math.abs(v) < step / 1e6;
+      c.strokeStyle = zero ? "#999490" : "#e6e1dd";
+      c.lineWidth = 1;
+      c.beginPath(); c.moveTo(L, y(v)); c.lineTo(w - R, y(v)); c.stroke();
+      c.fillStyle = "#6a6561";
+      c.fillText(String(Math.round(v / step) * step).slice(0, 8), L - 8, y(v));
+    }
+    // time along the bottom, counted from the frame on screen
+    c.textAlign = "center";
+    const every = plotSeconds > 4 ? 1 : 0.5;                    // seconds from one label to the next
+    for (let n = -Math.floor(plotSeconds / 2 / every); n <= Math.floor(plotSeconds / 2 / every); n += 1) {
+      const s = n * every, t = centre + s * 1e6;
+      c.fillStyle = "#6a6561";
+      c.textAlign = x(t) > w - R - 20 ? "right" : x(t) < L + 20 ? "left" : "center";     // keep the end labels inside
+      c.fillText(s === 0 ? "frame on screen" : `${s > 0 ? "+" : "−"}${Math.abs(s)} s`, x(t), h - B + 16);
+      c.strokeStyle = "#e6e1dd";
+      c.beginPath(); c.moveTo(x(t), h - B); c.lineTo(x(t), h - B + 5); c.stroke();
+    }
+    c.textAlign = "left";
+    c.fillStyle = "#19151c";
+    c.fillText(`${NAMES[signal]} (${sensor[signal + "_unit"] || ""})`, L, 12);
+
+    // a small mark for each video frame's timestamp; repeats fall on one another
+    c.strokeStyle = "#999490";
+    for (let k = firstAtOrAfter(data.frames, centre - half); k < count && data.frames[k] <= centre + half; k += 1) {
+      c.beginPath(); c.moveTo(x(data.frames[k]), T); c.lineTo(x(data.frames[k]), T + 7); c.stroke();
+    }
+    // the three axes
+    const from = Math.max(0, firstAtOrAfter(sensor.t, centre - half) - 1);
+    const to = Math.min(sensor.t.length, firstAtOrAfter(sensor.t, centre + half) + 1);
+    c.save();
+    c.beginPath(); c.rect(L, T, w - L - R, h - T - B); c.clip();
+    for (let axis = 0; axis < 3; axis += 1) {
+      c.strokeStyle = COLOURS[axis];
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (let k = from; k < to; k += 1) {
+        const px = x(sensor.t[k]), py = y(sensor[signal][k][axis]);
+        if (k === from) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.stroke();
+    }
+    c.restore();
+    // the frame on screen
+    c.strokeStyle = "#19151c";
+    c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x(centre), T); c.lineTo(x(centre), h - B); c.stroke();
+  }
+
+  function note() {
+    const words = [`Sensor file: ${data.sensor_file}. ${sensor.rate} samples a second.`,
+      `The plot shows ${plotSeconds} s. Its upright scale covers this sensor's whole recording of the jump, so it stays still while the video plays.`];
+    if (data.frames_in_mp4 !== null && data.frames_in_mp4 !== count) {
+      words.push(`Warning: the copy of the video has ${data.frames_in_mp4} frames but there are ${count} timestamps, so frames and timestamps may not match.`);
+    }
+    $("jump-note").textContent = words.join(" ");
+  }
+
+  // ---- the controls ----
+
+  const play = $("jump-play");
+  const toggle = () => { if (video.paused) { if (frame >= count - 1) go(0); video.play(); } else video.pause(); };
+  play.addEventListener("click", toggle);
+  video.addEventListener("play", () => { play.textContent = "Pause"; });
+  video.addEventListener("pause", () => { play.textContent = "Play"; });
+  $("jump-back").addEventListener("click", () => go(frame - 1));
+  $("jump-forward").addEventListener("click", () => go(frame + 1));
+  seek.addEventListener("input", () => go(parseInt(seek.value, 10)));
+  $("jump-speed").addEventListener("change", (e) => { video.playbackRate = parseFloat(e.target.value); keep("jump-speed", e.target.value); });
+  $("jump-sensor").addEventListener("change", (e) => { sensor = data.sensors[e.target.value]; keep("jump-sensor", sensor.label); note(); draw(); });
+  $("jump-signal").addEventListener("change", (e) => { signal = e.target.value; keep("jump-signal", signal); draw(); });
+  window.addEventListener("resize", draw);
+  document.addEventListener("keydown", (e) => {
+    if (!data || e.target.closest("select, input, textarea")) return;
+    if (e.key === "ArrowLeft") { go(frame - 1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { go(frame + 1); e.preventDefault(); }
+    if (e.key === " ") { toggle(); e.preventDefault(); }
+  });
+
+  begin();
+})();

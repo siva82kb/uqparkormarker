@@ -262,6 +262,7 @@ Annotation-Parkour/
     cycles/<name>/             one folder for each cycle
         checks/<date-time>/    the data checks
         readings/<Pxx>/        the timestamps read from each participant's videos
+        jumps/<Pxx>/           the jump videos and their sensor data, kept for the jump page
         clips/, ratings/       the clips and the annotators' results (not built yet)
 ```
 
@@ -286,6 +287,14 @@ Annotation-Parkour/
 - **Returning to a name used before starts that cycle afresh.** What it
   held is archived first. The app asks you to confirm, in case the name was
   typed by mistake.
+- **Jump videos and sensors.** Once the check has finished a participant,
+  the Participants page links to a page that plays the jump at the start
+  or the end of the session with one sensor's data under it. Choose the
+  participant, the jump, the sensor and the signal; play at normal or
+  slower speed, or step one frame at a time. The middle of the plot is the
+  timestamp of the frame on screen, and nothing is corrected. The first
+  time a jump is opened it is read from the study folder, which takes a
+  minute or two over the VPN; after that it opens at once.
 - **Archiving a cycle that is not current.** On the Cycle history page,
   "Archive…" beside a cycle, after you type its name.
 - **Nothing is thrown away.** An archive is one zip in `cycle-archive`,

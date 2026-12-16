@@ -30,6 +30,16 @@ name = "test"
 # that clips are checked against.
 folder = "Annotation-Parkour"
 
+[jump]
+# Each session starts and ends with a jump task, recorded to line the video
+# up with the sensors. The admin's jump page plays a jump video with the
+# sensor data under it. These settings say which tasks are the jumps and how
+# the page shows them. Not part of the design that clips are checked against.
+start_task = 1            # task number of the jump at the start of a session
+end_task = 90             # ... and at the end
+plot_seconds = 7.0        # sensor data shown, with the frame on screen at its centre
+margin_seconds = 5.0      # sensor data kept before the video's first frame and after its last
+
 [timing]
 # The recorder sometimes stamps frames late. A late stretch shows as a pause
 # in the timestamps followed by repeated timestamps. A window is sampled only

@@ -9,7 +9,7 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
 from parkour import (admin_lock, annotations, check, check_job, clipset, config, cycle, cycle_history, dataset, devreload, docs, extract, fmt,
-                     instance, loader, participants, roles, share, shared_ratings, summary, timing_report, transfer)
+                     instance, jumps, loader, participants, roles, share, shared_ratings, summary, timing_report, transfer)
 
 from parkour import cycle_paths as paths
 
@@ -463,6 +463,97 @@ def check_status():
     total = len(current.subjects) if current.subjects is not None else "…"
     return jsonify(running=check_job.running() is not None, stopping=check_job.stopping(),
                    lines=lines, next=start + len(lines), done=f"{len(current.done)} of {total}")
+
+
+# ---- The jump page: a jump video with the sensor data under it ----
+
+def _jump(subject: str, name: str | None = None):
+    """For the jump page's addresses: (local, study, the video named), for a
+    participant the current check has finished. Anything else is not found."""
+    local, study = config.load_local(), config.load_study()
+    if not local.get("source_dir") or subject not in jumps.finished():
+        abort(404)
+    video = jumps.find(Path(local["source_dir"]), subject, study, name) if name else None
+    if name and video is None:
+        abort(404)
+    return local, study, video
+
+
+@app.route("/jumps")
+@app.route("/jumps/<subject>")
+@only(roles.ADMIN)
+def jumps_page(subject: str | None = None):
+    """One jump video of one participant, played with one sensor's data
+    under it. Only participants the current check has finished are offered.
+    Opening the page reads nothing from the study folder: a jump is read
+    once, when the page asks for it (jumps_prepare), and kept."""
+    local, study = config.load_local(), config.load_study()
+    if not local.get("source_dir"):
+        return redirect(url_for("setup_page"))
+    if (unsettled := _cycle_settled(local, study)) is not None:
+        return unsettled
+    names, current = jumps.finished(), check.latest()
+    if subject is None and names:
+        return redirect(url_for("jumps_page", subject=names[0]))
+    if subject is not None and subject not in names:
+        abort(404)
+    groups = jumps.videos(Path(local["source_dir"]), subject, study) if subject else {"start": [], "end": []}
+    which = request.args.get("jump") if request.args.get("jump") in groups else "start"
+    video = next((v for v in groups[which] if v.name == request.args.get("video")),
+                 groups[which][0] if groups[which] else None)
+    return render_template("jumps.html", subject=subject, names=names, which=which, groups=groups, video=video,
+                           ready=bool(video) and jumps.ready(study, subject, video.name),
+                           cycle_name=paths.name(study), check=current, settings=study["jump"],
+                           utc_offset_hours=study["source"]["utc_offset_hours"])
+
+
+@app.route("/jumps/<subject>/<name>/prepare", methods=["POST"])
+@only(roles.ADMIN)
+def jumps_prepare(subject: str, name: str):
+    """Read one jump from the study folder and keep it. Answers when done."""
+    local, study, video = _jump(subject, name)
+    if not Path(local["source_dir"]).is_dir():      # out of reach looks like "not there": say so, change nothing
+        return jsonify(ok=False, error="The study folder cannot be reached. Nothing was changed. Connect and try again.")
+    try:
+        jumps.prepare(Path(local["source_dir"]), subject, video, study)
+    except jumps.NotThere as problem:
+        return jsonify(ok=False, error=str(problem))
+    return jsonify(ok=True)
+
+
+@app.route("/jumps/<subject>/<name>/status")
+@only(roles.ADMIN)
+def jumps_status(subject: str, name: str):
+    """What is being read for this jump right now, for the line on the page."""
+    return jsonify(jumps.progress(subject, name) or {})
+
+
+def _kept(file: Path, mimetype: str, **more):
+    """A file made for the jump page. It can be made again under the same
+    name, so the browser is told to store nothing."""
+    if not file.exists():
+        abort(404)
+    response = send_file(file, mimetype=mimetype, etag=False, max_age=0, **more)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers.pop("Last-Modified", None)
+    return response
+
+
+@app.route("/jumps/<subject>/<name>.mp4")
+@only(roles.ADMIN)
+def jumps_video(subject: str, name: str):
+    _, study, video = _jump(subject, name)
+    return _kept(jumps.video_file(study, subject, video.name), "video/mp4", conditional=True)
+
+
+@app.route("/jumps/<subject>/<name>/data")
+@only(roles.ADMIN)
+def jumps_data(subject: str, name: str):
+    """The frame timestamps and the sensors' samples, as kept (gzip)."""
+    _, study, video = _jump(subject, name)
+    response = _kept(jumps.data_file(study, subject, video.name), "application/json")
+    response.headers["Content-Encoding"] = "gzip"
+    return response
 
 
 @app.route("/fetch", methods=["GET", "POST"])

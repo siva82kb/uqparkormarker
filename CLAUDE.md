@@ -7,7 +7,10 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
 
 - Concise, well-commented, highly modular code. One job per module.
 - Standard library first. Third-party packages are limited to Flask,
-  and imageio-ffmpeg.
+  imageio-ffmpeg and h5py. h5py is there for one job only: reading the
+  APDM sensor files (HDF5) for the admin's jump page (`parkour/jumps.py`),
+  and it is loaded only there. Do not use it, or the numpy it brings, for
+  anything else.
 - `app.py` holds routes only. Logic lives in the `parkour/` package.
 - Storage is plain CSV for the clip list and the labels. No database.
   Small notes the app keeps for itself (the saved reading of the videos,
@@ -77,6 +80,19 @@ See `README.md` for usage and `PLAN.md` for the design and open decisions.
   results. Every change and every archiving is a row in `cycles.csv`
   (admin, computer, zip). Admin pages that show cycle material name the
   cycle.
+- The jump page (`/jumps/<Pxx>`, admin, `parkour/jumps.py`, on the
+  `jump-sync` branch) plays a jump video with one sensor's data under it;
+  the middle of the plot is the timestamp of the frame on screen. It offers
+  only participants the current check has finished, and the jumps are the
+  tasks named under `[jump]` in `study.toml` (left out of the design check).
+  It shows times exactly as recorded: a frame's own timestamp and a
+  sample's own time. Never shift or correct either on this page; an offset
+  seen there is the thing to be measured. Opening the page reads nothing
+  from the RDM. A jump is read once, when first asked for (a minute or two
+  over the VPN), and kept in `cycles/<name>/jumps/<Pxx>/` on this computer
+  as an `.mp4` and a `.json.gz`. These are copies that can be made again:
+  making them takes no admin lock and starts no sync; a later sync carries
+  the `.json.gz` to the RDM and leaves the `.mp4` out, as it does clips.
 - The title bar links only to Participants (admin), Annotation summary
   (annotators) and Docs.
   Steps of normal use (generating, annotating) get no link there; pages
@@ -289,6 +305,13 @@ the sync to the sensors remain to be done.
   itself (`presentation/_overall_*.md`, raw HTML), not in as images, so
   that pointing at a curve or a name highlights it and shows its numbers;
   the rules for that are a `<style>` inside the picture, with no script.
+  One slide sets out sampling clips to estimate a detector's FPR and FNR;
+  its rough planning numbers (expected rates, margin) are constants in
+  `parkour/slides.py` (`PLAN_*`, `sampling()`), first guesses only.
+  Another shows the jump page and the plan for checking drift against an
+  ankle sensor; its picture, `presentation/figures/jump_page.png`, is a
+  screenshot taken by hand and shows people, and the drift allowed is
+  `DRIFT_LIMIT_MS` in `parkour/slides.py`.
   Whether the
   generated files, which hold one participant's numbers, may be committed
   is not decided: ask before committing them.

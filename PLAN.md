@@ -748,6 +748,7 @@ parkour/
     video_report_page.py  the report as one page that opens by itself, with the plots
     slides.py             the numbers, table and figures the presentation is made from
     overall_figures.py    two pictures of all participants together: repeats a minute, frame rate a second
+    jumps.py              the jump page's material: which videos are jumps, the .mp4 copy, the sensor data cut from the APDM file
 templates/          base, setup, unreachable, transfer, signin, loading, summary, generate, mismatch,
                     annotate, done, _upload_outcome (part of done), annotation_summary
 templates/docs/     the docs pages: shared frame, contents, figures, one file per page
@@ -759,7 +760,7 @@ Source videos are read from the folder set in `local.toml`: the mapped RDM
 drive or a local copy. Clips and annotations are written to
 `data4annotation/` inside the repo folder.
 
-Third-party packages: Flask and imageio-ffmpeg. Everything else is the
+Third-party packages: Flask, imageio-ffmpeg and h5py (h5py only to read the APDM sensor files for the jump page, section 12). Everything else is the
 standard library.
 
 ## 8. Look and feel
@@ -860,7 +861,7 @@ in the code.
 | D | What the rater sees | The 1 s clip only, looping. No context clip. Each clip is labelled twice, once for each arm (section 6). |
 | G | Web server | Flask. |
 | H | How raters start the app | Download the repo from GitHub and double-click `run.bat`. It uses `uv` to fetch Python and the packages on first run, so the first run needs internet. No PyInstaller `.exe`. |
-| I | Third-party packages | Flask and imageio-ffmpeg only. No h5py. Sensor files are not used. |
+| I | Third-party packages | Flask and imageio-ffmpeg, and from 2026-12-16 h5py, for one job: reading the APDM sensor files for the admin's jump page (section 12). Nothing else uses the sensor files. |
 | J | Storage | CSV only. No database. |
 | K | Participant data and GitHub | Never committed, and that includes subject names and the RDM path. `data/`, `data4annotation/`, `private/`, `local.toml` and the downloaded runtime are ignored by git. |
 | Q | Page order | One-time setup: data source, source folder (if source videos), subject. Then, on every start, the page that matches the state of the clips. The rater's name is not part of setup: annotation only becomes relevant once the clips exist, so the name is asked then, once. See section 1. |
@@ -1016,6 +1017,7 @@ What is built of this (`parkour/cycle.py`, 2026-12-15):
           <name>/                one folder for each cycle, named after it
               checks/<date-time>/    the data checks
               readings/<Pxx>/        the timestamps read from a participant's videos
+              jumps/<Pxx>/           the jump videos (.mp4) and their sensor data (.json.gz), for the jump page
               clips/<Pxx>/           the clips               (after step 4; not built)
               ratings/               the annotators' results (not built)
   ```
@@ -1305,3 +1307,45 @@ Pictures (reads the `.avi`, the slowest part):
 
 Docs pages, the `.md` files and tests are updated with each step. The long
 run on the RDM starts only at step 4, when the user says so.
+
+## 12. The jump page (built 2026-12-16, on the `jump-sync` branch)
+
+Each session starts and ends with a jump task, recorded so that the video
+can be lined up with the sensors. This page is for looking at a jump in
+both: it plays one jump video with one sensor's data under it.
+
+- **Where.** `/jumps/<Pxx>`, admin only, linked from the Participants page
+  beside the current check. `parkour/jumps.py`, `templates/jumps.html`.
+- **Who.** Only participants the current check has finished.
+- **Which videos.** The tasks named under `[jump]` in `study.toml`
+  (`start_task`, `end_task`), found in the cycle's saved reading. A
+  session can hold more than one video of a jump; all are offered.
+- **Sensors.** `<Pxx>/APDM/` holds one `.h5` (HDF5) for the session: 14
+  sensors, each with a body place as its label, accelerometer (m/s²),
+  gyroscope (rad/s) and magnetometer at 100 samples a second, and a time
+  for every sample in unix microseconds, the same form as the video
+  timestamps. Looked at for one participant's file header only.
+- **What is shown.** The video, at normal, half, quarter or one-tenth
+  speed, with stepping one frame at a time. Under it, `plot_seconds` of
+  one sensor's accelerometer or gyroscope, three axes. The middle of the
+  plot is the timestamp of the frame on screen. Small marks along the top
+  show each video frame's timestamp, so gaps and repeats can be seen. The
+  line under the video gives the frame number, its timestamp and the step
+  from the frame before.
+- **Nothing is corrected.** A frame's time is its `.vidt` timestamp; a
+  sample's time is its own time in the APDM file. An offset between a
+  landing in the video and in the plot is what the page is for.
+- **Reading.** Opening the page reads nothing from the RDM. A jump is read
+  when first asked for, the video and the sensor file at the same time
+  (a minute or two over the VPN), and kept in `cycles/<name>/jumps/<Pxx>/`
+  on this computer: `<video>.mp4` (every frame kept, a key frame every 10
+  frames) and `<video>.json.gz` (frame timestamps, and every sensor's
+  samples from `margin_seconds` before the first frame to `margin_seconds`
+  after the last). The page says if the copy's frame count differs from
+  the number of timestamps.
+- **Found while building (2026-12-16).** One participant's videos had been
+  moved on the RDM into a session subfolder since the check read them. The
+  page says so for such a video and reads nothing. Reading videos in
+  session subfolders is still not built.
+- **Not built.** Marking a landing in the video and in the sensor data,
+  and working out an offset. The page only shows.

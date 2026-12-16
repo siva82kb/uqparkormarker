@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Jump videos and sensors{% if subject %} · {{ subject }}{% endif %}{% endblock %}
+{% block page_class %}page-wide{% endblock %}
+{% block content %}
+<p class="eyebrow"><a class="link" href="{{ url_for('participants_page') }}">Participants</a> · Cycle {{ cycle_name }}{% if check %} · Check {{ check.stamp }}{% endif %}</p>
+<h1>Jump videos and sensors</h1>
+
+{% if not names %}
+<p class="lead">No participant has been through the data check in this cycle yet. Run the check first.</p>
+{% else %}
+<p class="lead">
+  A jump video with one sensor's data under it. The middle of the plot is the timestamp of the frame on screen.
+  Nothing is corrected: both times are shown as they were recorded.
+</p>
+
+{# Each choice is an address, so the page can be reloaded or sent to someone as it is. #}
+<div class="jump-choices">
+  <label>Participant
+    <select data-go>
+      {% for name in names %}
+      <option value="{{ url_for('jumps_page', subject=name, jump=which) }}" {{ 'selected' if name == subject }}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Jump
+    <select data-go>
+      <option value="{{ url_for('jumps_page', subject=subject, jump='start') }}" {{ 'selected' if which == 'start' }}>Start of the session (task {{ settings.start_task }})</option>
+      <option value="{{ url_for('jumps_page', subject=subject, jump='end') }}" {{ 'selected' if which == 'end' }}>End of the session (task {{ settings.end_task }})</option>
+    </select>
+  </label>
+  {% if groups[which] | length > 1 %}
+  <label>Video <span class="dim">({{ groups[which] | length }} were recorded)</span>
+    <select data-go>
+      {% for v in groups[which] %}
+      <option value="{{ url_for('jumps_page', subject=subject, jump=which, video=v.name) }}" {{ 'selected' if v.name == video.name }}>{{ loop.index }} of {{ groups[which] | length }} · {{ v.times | length }} frames</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+</div>
+
+{% if not video %}
+<p class="outcome">No video of this jump was found for {{ subject }} in the check's reading.</p>
+{% else %}
+<section id="jump-player" class="jump-player"
+         data-ready="{{ 'yes' if ready else 'no' }}"
+         data-prepare="{{ url_for('jumps_prepare', subject=subject, name=video.name) }}"
+         data-status="{{ url_for('jumps_status', subject=subject, name=video.name) }}"
+         data-video="{{ url_for('jumps_video', subject=subject, name=video.name) }}"
+         data-data="{{ url_for('jumps_data', subject=subject, name=video.name) }}"
+         data-plot-seconds="{{ settings.plot_seconds }}"
+         data-utc-offset-hours="{{ utc_offset_hours }}">
+  <p class="jump-status" id="jump-status" role="status">
+    {% if ready %}Loading…{% else %}<span class="pulse"></span> Reading this jump from the study folder: the video and the sensor file. Over the VPN this takes a minute or two. It is done once and then kept.{% endif %}
+  </p>
+  <p class="jump-progress" id="jump-progress" role="status" hidden></p>
+
+  <div class="jump-stage" hidden>
+    <video id="jump-video" class="jump-video" muted playsinline preload="auto"></video>
+
+    <div class="jump-controls">
+      <button class="button button-small" type="button" id="jump-play">Play</button>
+      <button class="button button-quiet button-small" type="button" id="jump-back" title="One frame back (left arrow)">◀ Frame</button>
+      <button class="button button-quiet button-small" type="button" id="jump-forward" title="One frame forward (right arrow)">Frame ▶</button>
+      <label>Speed
+        <select id="jump-speed">
+          <option value="1">Normal</option>
+          <option value="0.5">Half</option>
+          <option value="0.25" selected>Quarter</option>
+          <option value="0.1">One tenth</option>
+        </select>
+      </label>
+      <input id="jump-seek" class="jump-seek" type="range" min="0" value="0" step="1" aria-label="Frame">
+    </div>
+    <p class="jump-readout" id="jump-readout"></p>
+
+    <div class="jump-controls">
+      <label>Sensor <select id="jump-sensor"></select></label>
+      <label>Signal
+        <select id="jump-signal">
+          <option value="acc">Accelerometer</option>
+          <option value="gyro">Gyroscope</option>
+        </select>
+      </label>
+      <span class="jump-key"><i style="background:#51247a"></i>x <i style="background:#c0480a"></i>y <i style="background:#1b7a8c"></i>z
+        <i class="jump-key-frame"></i>a video frame's timestamp</span>
+    </div>
+    <canvas id="jump-plot" class="jump-plot" height="300"></canvas>
+    <p class="note jump-note" id="jump-note"></p>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

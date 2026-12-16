@@ -27,7 +27,7 @@ DESIGN_FILE = "design.toml"
 CLIP_DIR = "clips"
 SPENT_FILE = "generation_time.json"     # time spent generating, over every run
 # Sections of study.toml that say where things are kept, not how clips are made.
-NOT_DESIGN = ("share", "cycle")
+NOT_DESIGN = ("share", "cycle", "jump")
 
 
 def folder(subject: str) -> Path:
